@@ -124,8 +124,8 @@ with tempfile.TemporaryDirectory(prefix="creator-ai-build-") as temp:
         if not isinstance(manifest.get("tools"), list):
             raise SystemExit("describe manifest has no tools list.")
         tool_names = {item.get("name") for item in manifest["tools"]}
-        if not {"generate", "ping"}.issubset(tool_names):
-            raise SystemExit("describe manifest is missing generate or ping.")
+        if not {"generate", "refine", "ping"}.issubset(tool_names):
+            raise SystemExit("describe manifest is missing generate, refine or ping.")
 
     if responses[0] != responses[1]:
         raise SystemExit("Repeated describe responses differ.")

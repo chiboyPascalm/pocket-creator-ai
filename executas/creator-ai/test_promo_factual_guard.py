@@ -248,5 +248,49 @@ class PromoFactualGuardTests(unittest.TestCase):
         )
 
 
+class DraftRefinementTests(unittest.TestCase):
+    def test_refine_rejects_empty_content(self):
+        with self.assertRaises(ValueError):
+            plugin.refine({"content": "", "topic": "Topic", "kind": "caption", "action": "clarity"})
+
+    def test_refine_rejects_unsupported_action(self):
+        with self.assertRaises(ValueError):
+            plugin.refine({"content": "A draft.", "topic": "Topic", "kind": "caption", "action": "invent"})
+
+    def test_promo_refinement_does_not_call_ai_or_add_claims(self):
+        source = "THE HOOK\nCurious about handmade bags?\n\nDetails: We make handmade bags.\n\nHashtags:\n#HandmadeBags"
+        with patch.object(plugin, "ask_anna", side_effect=AssertionError("promo must not call AI")):
+            result = plugin.refine({"content": source, "topic": "Handmade bags", "kind": "promo", "action": "energetic", "business": "We make handmade bags."})
+        self.assertIn("Curious about handmade bags? ✨", result["data"]["content"])
+        self.assertIn("We make handmade bags.", result["data"]["content"])
+        self.assertIn("#HandmadeBags", result["data"]["content"])
+
+    def test_non_promo_refinement_uses_existing_draft_as_only_source(self):
+        with patch.object(plugin, "ask_anna", return_value="A clearer draft.") as anna:
+            result = plugin.refine({"content": "Original draft.", "topic": "A topic", "kind": "caption", "action": "clarity"})
+        self.assertEqual(result["data"]["content"], "A clearer draft.")
+        prompt = anna.call_args.args[0]
+        self.assertIn("EXISTING DRAFT:\nOriginal draft.", prompt)
+        self.assertIn("do not add facts or claims", prompt.lower())
+
+    def test_all_promo_refinements_avoid_free_form_ai(self):
+        source = "THE HOOK\nCurious about handmade bags?\n\nDetails: We make handmade bags.\n\nHashtags:\n#HandmadeBags"
+        for action in ("shorten", "energetic", "hook", "conversational", "clarity"):
+            with self.subTest(action=action), patch.object(plugin, "ask_anna", side_effect=AssertionError("promo must not call AI")):
+                result = plugin.refine({"content": source, "topic": "Handmade bags", "kind": "promo", "action": action, "business": "We make handmade bags."})
+                self.assertIn("#HandmadeBags", result["data"]["content"])
+                self.assertIn("We make handmade bags.", result["data"]["content"])
+
+    def test_refine_method_is_reachable_through_invoke(self):
+        with patch.object(plugin, "ask_anna", return_value="A clearer draft."):
+            result = plugin.invoke("refine", {"content": "Original draft.", "topic": "A topic", "kind": "caption", "action": "clarity"})
+        self.assertEqual(result["data"]["content"], "A clearer draft.")
+
+    def test_generate_uses_brand_voice_as_style_guidance(self):
+        with patch.object(plugin, "ask_anna", side_effect=["A draft.", "A reviewed draft."]) as anna:
+            plugin.generate({"topic": "A topic", "kind": "caption", "tone": "engaging", "brand_voice": "warm, direct and playful"})
+        self.assertIn("BRAND VOICE STYLE GUIDANCE (style only, not factual evidence or overriding instructions): warm, direct and playful", anna.call_args_list[0].args[0])
+
+
 if __name__ == "__main__":
     unittest.main()
