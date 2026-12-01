@@ -186,20 +186,56 @@ async function persistDraftChanges() {
   if (!activeDraftId) return null;
   const draft = drafts.find(item => item.id === activeDraftId);
   if (!draft) return false;
-  draft.content = editableContent();
-  draft.editedAt = new Date().toISOString();
+
+  // Treat an edit as a transaction: retain the last committed state until
+  // browser storage and Anna host storage have both accepted the new value.
+  const previousContent = draft.content;
+  const previousEditedAt = draft.editedAt;
+  const nextContent = editableContent();
+  const nextEditedAt = new Date().toISOString();
+
+  draft.content = nextContent;
+  draft.editedAt = nextEditedAt;
+
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(drafts));
-    localStorage.setItem(LAST_DRAFT_KEY, draft.content);
+    localStorage.setItem(LAST_DRAFT_KEY, nextContent);
     if (host) {
       await host.storage.set({key: HISTORY_KEY, value: drafts});
-      await host.storage.set({key: LAST_DRAFT_KEY, value: draft.content});
+      await host.storage.set({key: LAST_DRAFT_KEY, value: nextContent});
     }
     renderSavedDrafts();
     return true;
   } catch (error) {
+    // Restore the in-memory record before attempting to repair either store.
+    draft.content = previousContent;
+    if (previousEditedAt === undefined) delete draft.editedAt;
+    else draft.editedAt = previousEditedAt;
+
+    let rollbackComplete = true;
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(drafts));
+      localStorage.setItem(LAST_DRAFT_KEY, previousContent);
+    } catch (rollbackError) {
+      rollbackComplete = false;
+      console.warn("Browser storage rollback failed:", rollbackError);
+    }
+
+    if (host) {
+      try {
+        await host.storage.set({key: HISTORY_KEY, value: drafts});
+        await host.storage.set({key: LAST_DRAFT_KEY, value: previousContent});
+      } catch (rollbackError) {
+        rollbackComplete = false;
+        console.warn("Anna storage rollback could not be fully synchronized:", rollbackError);
+      }
+    }
+
+    renderSavedDrafts();
     console.warn("Draft edit could not be fully synchronized:", error);
-    el("status").textContent = "Edit is visible, but saving it failed: " + (error?.message || String(error));
+    el("status").textContent = rollbackComplete
+      ? "Edit was not saved. Your previous draft has been restored."
+      : "Edit was not saved. Your previous draft is restored in memory, but storage rollback may be incomplete. Reconnect and check the saved draft before continuing.";
     return false;
   }
 }
