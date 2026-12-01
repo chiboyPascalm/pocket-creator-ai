@@ -35,7 +35,8 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("originalContent", JS)
         self.assertIn("originalContent: settings.originalContent || content", JS)
         self.assertIn('id="original-output"', HTML)
-        self.assertIn('draft.content = editableContent()', JS)
+        self.assertIn("const nextContent = editableContent()", JS)
+        self.assertIn("draft.content = nextContent", JS)
 
     def test_latest_draft_metadata_and_profile_selection_restore_after_reload(self):
         self.assertIn("if (restoredDraft) applyDraftSettings(restoredDraft)", JS)
