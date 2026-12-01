@@ -754,7 +754,7 @@ async function saveDraftEntry(content, topic, business, kind, tone, settings = {
     message = "Draft saved to this browser and Anna storage.";
   } else if (saved) {
     message = "Draft saved locally. Connect to Anna to sync it across sessions.";
-  } else if (hostSaved) {
+  } else if (host && hostSaved) {
     message = "Draft saved to Anna storage, but the browser cache could not be updated.";
   } else if (localSaved) {
     message = "Draft saved locally, but Anna storage did not sync it. Reconnect before relying on cross-session access.";
