@@ -1,7 +1,11 @@
 import { AnnaAppRuntime } from "/static/anna-apps/_sdk/latest/index.js";
 
 const el = id => document.getElementById(id);
-let host = null, version = 0, current = "";
+let host = null, version = 0, current = "", originalContent = "", activeDraftId = "", activeDraftBusiness = "", activeDraftBrandVoice = "", draftSaveTimer = null;
+let draftSaveQueue = Promise.resolve();
+let brands = [], products = [];
+const BRAND_KEY = "pocket-creator:brands";
+const PRODUCT_KEY = "pocket-creator:products";
 
 let drafts = [];
 const HISTORY_KEY = "pocket-creator:drafts";
@@ -14,6 +18,232 @@ try {
   ).slice(0, 50);
 } catch (e) {
   console.warn("Browser draft history is unavailable:", e);
+}
+
+
+function readLocalArray(key) {
+  try { const value = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(value) ? value : []; }
+  catch (error) { console.warn("Could not read saved profile data:", error); return []; }
+}
+brands = readLocalArray(BRAND_KEY);
+products = readLocalArray(PRODUCT_KEY);
+
+async function persistCollection(key, value) {
+  if (host) await host.storage.set({key, value});
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch (error) { console.warn("Anna saved the profile, but browser cache could not be updated:", error); }
+}
+
+function fillSelect(selectId, entries, emptyLabel, selectedId = "") {
+  const select = el(selectId);
+  if (!select) return;
+  select.replaceChildren();
+  const empty = document.createElement("option");
+  empty.value = ""; empty.textContent = emptyLabel; select.appendChild(empty);
+  entries.forEach(entry => {
+    const option = document.createElement("option");
+    option.value = entry.id; option.textContent = entry.name;
+    select.appendChild(option);
+  });
+  select.value = entries.some(entry => entry.id === selectedId) ? selectedId : "";
+}
+
+function renderProfiles(selectedBrand = el("brand-select")?.value || "", selectedProduct = el("product-select")?.value || "") {
+  fillSelect("brand-select", brands, "No saved brand selected", selectedBrand);
+  const visibleProducts = products.filter(product => !selectedBrand || !product.brandId || product.brandId === selectedBrand);
+  fillSelect("product-select", visibleProducts, "No saved product selected", selectedProduct);
+}
+
+async function restoreProfiles() {
+  for (const [key, assign] of [[BRAND_KEY, value => brands = value], [PRODUCT_KEY, value => products = value]]) {
+    try {
+      if (host) {
+        const result = await host.storage.get({key});
+        const value = result?.value ?? result?.data?.value ?? result?.data?.data?.value;
+        if (Array.isArray(value)) {
+          const local = key === BRAND_KEY ? brands : products;
+          const merged = new Map(value.filter(item => item?.id).map(item => [item.id, item]));
+          local.forEach(item => { if (item?.id && !merged.has(item.id)) merged.set(item.id, item); });
+          assign([...merged.values()]);
+        }
+      }
+    } catch (error) { console.warn("Could not restore Anna profile storage:", error); }
+  }
+  renderProfiles();
+}
+
+function loadBrandForm() {
+  const brand = brands.find(item => item.id === el("brand-select").value);
+  el("brand-name").value = brand?.name || "";
+  el("brand-voice").value = brand?.voice || "";
+  el("brand-details").value = brand?.details || "";
+  el("brand-audience").value = brand?.audience || "";
+}
+function loadProductForm() {
+  const product = products.find(item => item.id === el("product-select").value);
+  el("product-name").value = product?.name || "";
+  el("product-details").value = product?.details || "";
+}
+
+function applyDraftSettings(draft) {
+  if (draft.topic) el("topic").value = draft.topic;
+  if (draft.manualBusiness !== undefined) el("business").value = draft.manualBusiness;
+  else if (draft.business !== undefined) el("business").value = draft.business;
+  if (draft.kind) {
+    el("kind").value = draft.kind;
+    updateFormatSettings(draft.kind);
+    document.querySelectorAll(".kind-choice").forEach(button => {
+      const selected = button.dataset.kind === draft.kind;
+      button.classList.toggle("selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+  }
+  if (draft.tone) el("tone").value = draft.tone;
+  if (draft.platform) el("platform").value = draft.platform;
+  if (draft.duration) el("duration").value = draft.duration;
+  if (draft.audience !== undefined) el("audience").value = draft.audience;
+  if (draft.book_length) el("book-length").value = draft.book_length;
+  renderProfiles(draft.brandId || "", draft.productId || "");
+  loadBrandForm();
+  loadProductForm();
+}
+
+async function saveBrand() {
+  const name = el("brand-name").value.trim();
+  if (!name) { el("status").textContent = "Enter a brand name first."; return; }
+  const id = el("brand-select").value || ("brand-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7));
+  const entry = {id, name, voice: el("brand-voice").value.trim(), details: el("brand-details").value.trim(), audience: el("brand-audience").value.trim(), updatedAt: new Date().toISOString()};
+  const previous = brands.slice();
+  const index = brands.findIndex(item => item.id === id);
+  if (index >= 0) brands[index] = entry; else brands.unshift(entry);
+  try { await persistCollection(BRAND_KEY, brands); renderProfiles(id, ""); el("status").textContent = "Brand profile saved."; }
+  catch (error) { brands = previous; renderProfiles(id, ""); loadBrandForm(); el("status").textContent = "Brand save failed: " + (error?.message || String(error)); }
+}
+
+async function deleteBrand() {
+  const id = el("brand-select").value;
+  if (!id) { el("status").textContent = "Select a saved brand to delete."; return; }
+  if (!confirm("Delete this brand profile? Products linked to it will be kept but unlinked.")) return;
+  const previousBrands = brands.slice(), previousProducts = products.slice();
+  brands = brands.filter(item => item.id !== id);
+  products = products.map(item => item.brandId === id ? {...item, brandId: ""} : item);
+  try { await persistCollection(BRAND_KEY, brands); await persistCollection(PRODUCT_KEY, products); renderProfiles(); loadBrandForm(); el("status").textContent = "Brand profile deleted. Linked products were retained."; }
+  catch (error) {
+    brands = previousBrands; products = previousProducts;
+    try { await persistCollection(BRAND_KEY, previousBrands); await persistCollection(PRODUCT_KEY, previousProducts); } catch (restoreError) { console.warn("Brand deletion rollback was incomplete:", restoreError); }
+    renderProfiles(id, ""); loadBrandForm(); el("status").textContent = "Brand deletion could not be saved: " + (error?.message || String(error));
+  }
+}
+
+async function saveProduct() {
+  const name = el("product-name").value.trim();
+  if (!name) { el("status").textContent = "Enter a product or service name first."; return; }
+  const id = el("product-select").value || ("product-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7));
+  const entry = {id, name, details: el("product-details").value.trim(), brandId: el("brand-select").value || "", updatedAt: new Date().toISOString()};
+  const previous = products.slice();
+  const index = products.findIndex(item => item.id === id);
+  if (index >= 0) products[index] = entry; else products.unshift(entry);
+  try { await persistCollection(PRODUCT_KEY, products); renderProfiles(entry.brandId, id); el("status").textContent = "Product/service saved."; }
+  catch (error) { products = previous; renderProfiles(el("brand-select").value, id); loadProductForm(); el("status").textContent = "Product save failed: " + (error?.message || String(error)); }
+}
+
+async function deleteProduct() {
+  const id = el("product-select").value;
+  if (!id) { el("status").textContent = "Select a saved product or service to delete."; return; }
+  if (!confirm("Delete this saved product or service?")) return;
+  const previous = products.slice(); products = products.filter(item => item.id !== id);
+  try { await persistCollection(PRODUCT_KEY, products); renderProfiles(); loadProductForm(); el("status").textContent = "Product/service deleted."; }
+  catch (error) {
+    products = previous;
+    try { await persistCollection(PRODUCT_KEY, previous); } catch (restoreError) { console.warn("Product deletion rollback was incomplete:", restoreError); }
+    renderProfiles(el("brand-select").value, id); loadProductForm(); el("status").textContent = "Product deletion could not be saved: " + (error?.message || String(error));
+  }
+}
+
+function selectedProfileFacts() {
+  const brand = brands.find(item => item.id === el("brand-select").value);
+  const product = products.find(item => item.id === el("product-select").value);
+  const facts = [];
+  if (brand) {
+    facts.push("Brand/business name: " + brand.name);
+    if (brand.details) facts.push("Verified brand details: " + brand.details);
+  }
+  if (product) {
+    facts.push("Selected product/service: " + product.name);
+    if (product.details) facts.push("Verified product/service details: " + product.details);
+  }
+  const manual = el("business").value.trim();
+  if (manual) facts.push("Additional user-provided details: " + manual);
+  return {business: facts.join("\n"), audience: el("audience").value.trim() || brand?.audience || "", brandVoice: brand?.voice || "", brandId: brand?.id || "", productId: product?.id || ""};
+}
+
+function editableContent() {
+  const value = el("output")?.value;
+  if (typeof value === "string") current = value;
+  return current;
+}
+
+function persistDraftChanges() {
+  const save = async () => {
+  if (!activeDraftId) return null;
+  const draft = drafts.find(item => item.id === activeDraftId);
+  if (!draft) return false;
+
+  // Treat an edit as a transaction: retain the last committed state until
+  // browser storage and Anna host storage have both accepted the new value.
+  const previousContent = draft.content;
+  const previousEditedAt = draft.editedAt;
+  const nextContent = editableContent();
+  const nextEditedAt = new Date().toISOString();
+
+  draft.content = nextContent;
+  draft.editedAt = nextEditedAt;
+
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(drafts));
+    localStorage.setItem(LAST_DRAFT_KEY, nextContent);
+    if (host) {
+      await host.storage.set({key: HISTORY_KEY, value: drafts});
+      await host.storage.set({key: LAST_DRAFT_KEY, value: nextContent});
+    }
+    renderSavedDrafts();
+    return true;
+  } catch (error) {
+    // Restore the in-memory record before attempting to repair either store.
+    draft.content = previousContent;
+    if (previousEditedAt === undefined) delete draft.editedAt;
+    else draft.editedAt = previousEditedAt;
+
+    let rollbackComplete = true;
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(drafts));
+      localStorage.setItem(LAST_DRAFT_KEY, previousContent);
+    } catch (rollbackError) {
+      rollbackComplete = false;
+      console.warn("Browser storage rollback failed:", rollbackError);
+    }
+
+    if (host) {
+      try {
+        await host.storage.set({key: HISTORY_KEY, value: drafts});
+        await host.storage.set({key: LAST_DRAFT_KEY, value: previousContent});
+      } catch (rollbackError) {
+        rollbackComplete = false;
+        console.warn("Anna storage rollback could not be fully synchronized:", rollbackError);
+      }
+    }
+
+    renderSavedDrafts();
+    console.warn("Draft edit could not be fully synchronized:", error);
+    el("status").textContent = rollbackComplete
+      ? "Edit was not saved. Your previous draft has been restored."
+      : "Edit was not saved. Your previous draft is restored in memory, but storage rollback may be incomplete. Reconnect and check the saved draft before continuing.";
+    return false;
+  }
+  };
+  const pending = draftSaveQueue.then(save, save);
+  draftSaveQueue = pending.catch(() => {});
+  return pending;
 }
 
 
@@ -289,24 +519,14 @@ function renderSavedDrafts() {
     open.textContent = `${date} · ${draft.kind || "draft"} — ${preview}`;
     open.addEventListener("click", () => {
       current = draft.content;
-      el("output").textContent = current;
-      if (draft.topic) el("topic").value = draft.topic;
-      if (draft.business !== undefined) el("business").value = draft.business;
-      if (draft.kind) {
-        el("kind").value = draft.kind;
-        updateFormatSettings(draft.kind);
-        document.querySelectorAll(".kind-choice").forEach(button => {
-          const selected = button.dataset.kind === draft.kind;
-          button.classList.toggle("selected", selected);
-          button.setAttribute("aria-pressed", String(selected));
-        });
-      }
-      if (draft.tone) el("tone").value = draft.tone;
-      if (draft.platform) el("platform").value = draft.platform;
-      if (draft.duration) el("duration").value = draft.duration;
-      if (draft.audience !== undefined) el("audience").value = draft.audience;
-      if (draft.book_length) el("book-length").value = draft.book_length;
-      el("status").textContent = "Saved draft reopened.";
+      originalContent = draft.originalContent || draft.content;
+      activeDraftId = draft.id || "";
+      activeDraftBusiness = draft.business || "";
+      activeDraftBrandVoice = draft.brandVoice || "";
+      el("output").value = current;
+      el("original-output").textContent = originalContent;
+      applyDraftSettings(draft);
+      el("status").textContent = "Saved draft reopened. Original and edited content are preserved.";
     });
 
     const actions = document.createElement("div");
@@ -401,21 +621,30 @@ async function deleteSavedDraft(id) {
 
   const previousDrafts = drafts.slice();
   const previousCurrent = current;
-  const removedCurrentDraft = current === draft.content;
+  const previousOriginal = originalContent;
+  const previousActiveDraftId = activeDraftId;
+  const previousDraftBusiness = activeDraftBusiness;
+  const previousDraftBrandVoice = activeDraftBrandVoice;
+  const removedCurrentDraft = activeDraftId === draft.id || current === draft.content;
 
   drafts = drafts.filter(item => draftStorageId(item) !== id);
 
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(drafts));
     if (removedCurrentDraft) {
-      current = "";
-      el("output").textContent = "Your content will appear here after you generate a draft.";
+      current = ""; originalContent = ""; activeDraftId = ""; activeDraftBusiness = ""; activeDraftBrandVoice = "";
+      el("output").value = "";
+      el("original-output").textContent = "";
       localStorage.setItem(LAST_DRAFT_KEY, "");
     }
   } catch (e) {
     console.warn("Could not update browser draft storage:", e);
     drafts = previousDrafts;
     current = previousCurrent;
+    originalContent = previousOriginal;
+    activeDraftId = previousActiveDraftId;
+    activeDraftBusiness = previousDraftBusiness;
+    activeDraftBrandVoice = previousDraftBrandVoice;
 
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(previousDrafts));
@@ -427,7 +656,8 @@ async function deleteSavedDraft(id) {
     }
 
     if (removedCurrentDraft) {
-      el("output").textContent = previousCurrent;
+      el("output").value = previousCurrent;
+      el("original-output").textContent = previousOriginal;
     }
     renderSavedDrafts();
     el("status").textContent = "Browser storage failed. Your draft was not deleted.";
@@ -444,6 +674,11 @@ async function deleteSavedDraft(id) {
       console.warn("Could not synchronize deleted draft with Anna storage:", e);
       drafts = previousDrafts;
       current = previousCurrent;
+      originalContent = previousOriginal;
+      activeDraftId = previousActiveDraftId;
+      activeDraftBusiness = previousDraftBusiness;
+      activeDraftBrandVoice = previousDraftBrandVoice;
+      if (removedCurrentDraft) { el("output").value = previousCurrent; el("original-output").textContent = previousOriginal; }
       try {
         localStorage.setItem(HISTORY_KEY, JSON.stringify(previousDrafts));
         if (removedCurrentDraft) localStorage.setItem(LAST_DRAFT_KEY, previousCurrent);
@@ -472,34 +707,63 @@ async function saveDraftEntry(content, topic, business, kind, tone, settings = {
   const entry = {
     id: Date.now().toString() + "-" + Math.random().toString(36).slice(2, 8),
     createdAt: new Date().toISOString(),
-    topic, business, kind, tone,
+    topic, business, manualBusiness: settings.manualBusiness ?? el("business").value.trim(), kind, tone,
+    brandId: settings.brandId || "", productId: settings.productId || "",
+    brandVoice: settings.brandVoice || "",
     platform: settings.platform || "general",
     duration: settings.duration || "60 seconds",
     audience: settings.audience || "",
     book_length: settings.book_length || "standard",
+    originalContent: settings.originalContent || content,
     content
   };
+  activeDraftId = entry.id;
+  activeDraftBusiness = business;
+  activeDraftBrandVoice = entry.brandVoice;
+  originalContent = entry.originalContent;
+  el("original-output").textContent = originalContent;
 
   drafts = [entry, ...drafts].slice(0, 50);
   renderSavedDrafts();
 
+  let localSaved = false;
+  let hostSaved = !host;
+
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(drafts));
     localStorage.setItem(LAST_DRAFT_KEY, content);
-  } catch (e) {
-    console.warn("Could not save drafts in browser storage:", e);
+    localSaved = true;
+  } catch (error) {
+    console.warn("Could not save drafts in browser storage:", error);
   }
 
   if (host) {
     try {
       await host.storage.set({key: HISTORY_KEY, value: drafts});
       await host.storage.set({key: LAST_DRAFT_KEY, value: content});
-    } catch (e) {
-      console.warn("Anna draft storage did not save the history:", e);
+      hostSaved = true;
+    } catch (error) {
+      hostSaved = false;
+      console.warn("Anna draft storage did not save the history:", error);
     }
   }
-}
 
+  const saved = localSaved && hostSaved;
+  let message;
+  if (saved && host) {
+    message = "Draft saved to this browser and Anna storage.";
+  } else if (saved) {
+    message = "Draft saved locally. Connect to Anna to sync it across sessions.";
+  } else if (host && hostSaved) {
+    message = "Draft saved to Anna storage, but the browser cache could not be updated.";
+  } else if (localSaved) {
+    message = "Draft saved locally, but Anna storage did not sync it. Reconnect before relying on cross-session access.";
+  } else {
+    message = "Draft generated, but saving failed. Keep this page open and copy the content before leaving.";
+  }
+  el("status").textContent = message;
+  return {saved, localSaved, hostSaved, message};
+}
 async function restoreDraftHistory() {
   let localDrafts = drafts.slice();
   if (host) {
@@ -533,7 +797,12 @@ async function restoreDraftHistory() {
 
   if (!current && drafts.length) {
     current = drafts[0].content;
-    el("output").textContent = current;
+    originalContent = drafts[0].originalContent || drafts[0].content;
+    activeDraftId = drafts[0].id || "";
+    activeDraftBusiness = drafts[0].business || "";
+    activeDraftBrandVoice = drafts[0].brandVoice || "";
+    el("output").value = current;
+    el("original-output").textContent = originalContent;
     el("status").textContent = "Saved draft history restored.";
   }
 }
@@ -601,7 +870,8 @@ function makeDraft(topic, kind, tone, n) {
 
 async function generate() {
   const topic = el("topic").value.trim().replace(/\s+/g, " ");
-  const business = el("business").value.trim().replace(/\s+/g, " ");
+  const profile = selectedProfileFacts();
+  const business = profile.business.replace(/\s+/g, " ");
 
   if (!topic) {
     el("status").textContent = "Enter a topic before generating.";
@@ -610,8 +880,9 @@ async function generate() {
   }
 
   if (!host) {
-    current = "";
-    el("output").textContent = "Connect to Anna to generate AI content.";
+    current = ""; originalContent = ""; activeDraftId = ""; activeDraftBusiness = ""; activeDraftBrandVoice = "";
+    el("original-output").textContent = "";
+    el("output").value = "Connect to Anna to generate AI content.";
     el("status").textContent =
       "AI generation is unavailable because the Anna host is disconnected.";
     return;
@@ -621,8 +892,9 @@ async function generate() {
   const tone = el("tone").value;
   const n = version++;
 
-  current = "";
-  el("output").textContent = "Generating with Anna AI…";
+  current = ""; originalContent = ""; activeDraftId = ""; activeDraftBusiness = ""; activeDraftBrandVoice = "";
+  el("output").value = "Generating with Anna AI…";
+  el("original-output").textContent = "";
   el("status").textContent = "Waiting for Anna AI…";
 
   try {
@@ -637,7 +909,8 @@ async function generate() {
         topic, business, kind, tone, variation: n,
         platform: el("platform").value,
         duration: el("duration").value,
-        audience: el("audience").value.trim(),
+        audience: profile.audience,
+        brand_voice: profile.brandVoice,
         book_length: el("book-length").value
       }
     });
@@ -662,24 +935,96 @@ async function generate() {
     }
 
     current = content.trim();
-    el("output").textContent = current;
+    originalContent = current;
+    activeDraftBusiness = business;
+    activeDraftBrandVoice = profile.brandVoice;
+    el("output").value = current;
+    el("original-output").textContent = originalContent;
     el("status").textContent = "AI content generated successfully by Anna.";
 
     await saveDraftEntry(current, topic, business, kind, tone, {
       platform: el("platform").value,
       duration: el("duration").value,
-      audience: el("audience").value.trim(),
-      book_length: el("book-length").value
+      audience: profile.audience,
+      book_length: el("book-length").value,
+      brandId: profile.brandId,
+      productId: profile.productId,
+      brandVoice: profile.brandVoice,
+      manualBusiness: el("business").value.trim()
     });
   } catch (e) {
     console.error("Anna AI generation failed:", e);
-    current = "";
-    el("output").textContent =
+    current = ""; originalContent = ""; activeDraftBusiness = ""; activeDraftBrandVoice = "";
+    el("original-output").textContent = "";
+    el("output").value =
       "AI generation failed. No template was substituted. Please try again after the connection is fixed.";
     el("status").textContent =
       "Anna AI error: " + (e?.message || String(e));
   }
 }
+
+async function refineDraft(action) {
+  const content = editableContent().trim();
+  const topic = el("topic").value.trim();
+  if (!content || !topic) { el("status").textContent = "Open or generate a draft before refining it."; return; }
+  if (!host) { el("status").textContent = "Connect to Anna to refine this draft."; return; }
+  const profile = selectedProfileFacts();
+  const refinementBusiness = activeDraftBusiness || profile.business;
+  const refinementBrandVoice = activeDraftBrandVoice || profile.brandVoice;
+  const preservedOriginal = originalContent || content;
+  el("status").textContent = "Refining draft…";
+  try {
+    const toolId = window.__ANNA_TOOL_IDS__?.["creator-ai"] || "tool-chiboygodwinpascal-creator-ai-b6kws47a";
+    const response = await host.tools.invoke({tool_id: toolId, method: "refine", args: {
+      content, action, topic, business: refinementBusiness, kind: el("kind").value,
+      tone: el("tone").value, audience: profile.audience, brand_voice: refinementBrandVoice,
+      platform: el("platform").value, book_length: el("book-length").value
+    }});
+    const raw = typeof response === "string" ? response : response?.data?.data?.content ?? response?.result?.data?.data?.content ?? response?.data?.content ?? response?.result?.data?.content ?? response?.content ?? response?.result?.content;
+    if (typeof raw !== "string" || !raw.trim()) throw new Error("Anna returned no usable refined content.");
+    current = raw.trim();
+    el("output").value = current;
+    const persisted = await persistDraftChanges();
+    if (persisted === false) {
+      current = content;
+      el("output").value = content;
+      const draft = drafts.find(item => item.id === activeDraftId);
+      if (draft) draft.content = content;
+      let rollbackComplete = true;
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(drafts));
+        localStorage.setItem(LAST_DRAFT_KEY, content);
+      } catch (rollbackError) {
+        rollbackComplete = false;
+        console.warn("Browser storage rollback failed:", rollbackError);
+      }
+      if (host && draft) {
+        try {
+          await host.storage.set({key: HISTORY_KEY, value: drafts});
+          await host.storage.set({key: LAST_DRAFT_KEY, value: content});
+        } catch (rollbackError) {
+          rollbackComplete = false;
+          console.warn("Anna storage rollback could not be fully synchronized:", rollbackError);
+        }
+      }
+      renderSavedDrafts();
+      el("status").textContent = rollbackComplete
+        ? "Refinement was not saved. Your previous draft text has been restored."
+        : "Refinement was not saved. Your previous text is restored in the editor, but storage rollback may be incomplete. Reconnect and check the saved draft before continuing.";
+      return;
+    }
+    const saveResult = !activeDraftId
+      ? await saveDraftEntry(current, topic, refinementBusiness, el("kind").value, el("tone").value, {platform:el("platform").value,duration:el("duration").value,audience:profile.audience,book_length:el("book-length").value,brandId:profile.brandId,productId:profile.productId,brandVoice:refinementBrandVoice,manualBusiness:el("business").value.trim(),originalContent:preservedOriginal})
+      : {saved:true};
+    el("status").textContent = saveResult.saved
+      ? "Draft refined and saved. Original generated content remains preserved."
+      : "Draft refined, but saving is incomplete. " + saveResult.message;
+  } catch (error) {
+    console.error("Draft refinement failed:", error);
+    el("status").textContent = "Refinement failed; your existing draft was kept. " + (error?.message || String(error));
+  }
+}
+
 function updateFormatSettings(kind) {
   const isVideo = kind === "video";
   const isPromo = kind === "promo";
@@ -709,25 +1054,43 @@ document.querySelectorAll(".kind-choice").forEach(button=>{
 });
 el("generate").addEventListener("click",generate);
 el("again").addEventListener("click",generate);
-el("clear").addEventListener("click",()=>{el("topic").value="";el("business").value="";current="";el("output").textContent="Your next draft will appear here.";el("status").textContent="Ready for a new idea.";el("topic").focus();});
-el("download-current").addEventListener("click",()=>downloadPdf(el("topic").value.trim() || el("kind").value || "Pocket Creator Draft",current));
+el("clear").addEventListener("click",()=>{el("topic").value="";el("business").value="";current="";originalContent="";activeDraftId="";activeDraftBusiness="";activeDraftBrandVoice="";el("output").value="";el("original-output").textContent="";el("status").textContent="Ready for a new idea.";el("topic").focus();});
+el("download-current").addEventListener("click",()=>downloadPdf(el("topic").value.trim() || el("kind").value || "Pocket Creator Draft",editableContent()));
 el("copy").addEventListener("click",async()=>{
-  if(!current){el("status").textContent="Generate a draft first.";return;}
-  try{await navigator.clipboard.writeText(current);el("status").textContent="Draft copied.";}
-  catch(e){const t=document.createElement("textarea");t.value=current;document.body.appendChild(t);t.select();const ok=document.execCommand("copy");t.remove();el("status").textContent=ok?"Draft copied.":"Please select the draft and copy it manually.";}
+  const content = editableContent();
+  if(!content.trim()){el("status").textContent="Generate or open a draft first.";return;}
+  try{await navigator.clipboard.writeText(content);el("status").textContent="Draft copied.";}
+  catch(e){const t=document.createElement("textarea");t.value=content;document.body.appendChild(t);t.select();const ok=document.execCommand("copy");t.remove();el("status").textContent=ok?"Draft copied.":"Please select the draft and copy it manually.";}
 });
+el("output").addEventListener("input",()=>{current=el("output").value;clearTimeout(draftSaveTimer);draftSaveTimer=setTimeout(persistDraftChanges,450);});
+el("output").addEventListener("change",persistDraftChanges);
+el("output").addEventListener("blur",persistDraftChanges);
+el("brand-select").addEventListener("change",()=>{loadBrandForm();renderProfiles(el("brand-select").value,"");loadProductForm();});
+el("product-select").addEventListener("change",loadProductForm);
+el("save-brand").addEventListener("click",saveBrand);
+el("delete-brand").addEventListener("click",deleteBrand);
+el("save-product").addEventListener("click",saveProduct);
+el("delete-product").addEventListener("click",deleteProduct);
+document.querySelectorAll("[data-refine]").forEach(button=>button.addEventListener("click",()=>refineDraft(button.dataset.refine)));
 try{
   host=await AnnaAppRuntime.connect();
   await host.window.set_title({title:"Pocket Creator AI"});
   await host.window.ready();
   el("status").textContent="Anna host connected. Ready to create.";
   await restoreDraftHistory();
+  await restoreProfiles();
+  if (activeDraftId) {
+    const restoredDraft = drafts.find(item => item.id === activeDraftId);
+    if (restoredDraft) applyDraftSettings(restoredDraft);
+  }
   try {
     const saved=await host.storage.get({key:LAST_DRAFT_KEY});
     const value=saved?.value ?? saved?.data?.value ?? saved?.data?.data?.value;
     if(typeof value==="string"&&value.trim()&&!current){
       current=value;
-      el("output").textContent=current;
+      originalContent=value;
+      el("output").value=current;
+      el("original-output").textContent=originalContent;
       el("status").textContent="Previous draft restored.";
     }
   } catch(storageError) {
@@ -736,5 +1099,6 @@ try{
 }
 catch(e){
   host=null;
-  el("status").textContent="Anna host is disconnected. You can still create a local draft.";
+  renderProfiles();
+  el("status").textContent="Anna host is disconnected. You can still create and edit local drafts.";
 }

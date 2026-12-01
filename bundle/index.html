@@ -93,6 +93,12 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
   outline-offset: 3px;
 }
 
+
+.profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.profile-actions,.refine-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.profile-actions button,.refine-actions button{flex:1;min-width:125px}
+.editor{min-height:260px;white-space:pre-wrap;line-height:1.7;font-size:14px}
+@media(max-width:480px){.profile-grid{grid-template-columns:1fr;gap:0}}
 </style>
 </head>
 <body>
@@ -107,6 +113,25 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
 <h2>Make your next idea impossible to ignore.</h2>
 <p>Create thoughtful video scripts, stories, social posts and promotional drafts. Choose your style, generate a draft, then make it yours.</p>
 <div class="chips"><span class="chip">Video scripts</span><span class="chip">Stories</span><span class="chip">Social posts</span><span class="chip">Product promotions</span><span class="chip">Captions</span></div>
+</section>
+
+<section class="card" id="brand-profile-card">
+<h3>Brand profiles</h3>
+<p class="hint">Save reusable business details and brand voice. Only details you enter are used as factual context.</p>
+<div class="field"><label for="brand-select">Select saved brand</label><select id="brand-select"><option value="">No saved brand selected</option></select></div>
+<div class="profile-grid">
+  <div class="field"><label for="brand-name">Brand or business name</label><input id="brand-name" maxlength="100" placeholder="Your brand name"></div>
+  <div class="field"><label for="brand-voice">Brand voice</label><input id="brand-voice" maxlength="120" placeholder="e.g. warm, confident and simple"></div>
+</div>
+<div class="field"><label for="brand-details">Verified brand details</label><textarea id="brand-details" maxlength="1200" placeholder="What the business does, verified services, location, contact or other facts"></textarea></div>
+<div class="field"><label for="brand-audience">Usual target audience</label><input id="brand-audience" maxlength="160" placeholder="Who your content usually speaks to"></div>
+<div class="profile-actions"><button type="button" class="secondary" id="save-brand">Save brand</button><button type="button" class="secondary draft-delete" id="delete-brand">Delete selected brand</button></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+<h3>Product and service catalogue</h3>
+<div class="field"><label for="product-select">Select saved product or service</label><select id="product-select"><option value="">No saved product selected</option></select></div>
+<div class="field"><label for="product-name">Product or service name</label><input id="product-name" maxlength="120" placeholder="Product or service name"></div>
+<div class="field"><label for="product-details">Verified product or service details</label><textarea id="product-details" maxlength="1200" placeholder="Describe only confirmed features, price, availability, terms or services"></textarea></div>
+<div class="profile-actions"><button type="button" class="secondary" id="save-product">Save product/service</button><button type="button" class="secondary draft-delete" id="delete-product">Delete selected item</button></div>
 </section>
 
 <section class="card">
@@ -190,7 +215,17 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
 
 <section class="card">
 <h3>Your draft</h3>
-<div id="output" class="output">Your content will appear here after you generate a draft.</div>
+<textarea id="output" class="output editor" aria-label="Editable generated draft" placeholder="Your content will appear here after you generate a draft."></textarea>
+<p class="hint">Edit the draft directly. Your changes are saved to its draft history.</p>
+<details class="hint"><summary>View original generated content</summary><pre id="original-output" class="output" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+<div class="refine-actions" aria-label="Draft refinement actions">
+<button type="button" class="secondary" data-refine="shorten">Shorten</button>
+<button type="button" class="secondary" data-refine="energetic">More energetic</button>
+<button type="button" class="secondary" data-refine="hook">Rewrite opening hook</button>
+<button type="button" class="secondary" data-refine="conversational">More conversational</button>
+<button type="button" class="secondary" data-refine="clarity">Improve clarity and flow</button>
+</div>
+<p class="hint">For promotional drafts, refinement is intentionally conservative: it adjusts existing wording and layout without asking AI to invent or add product claims.</p>
 <div class="actions">
 <button class="secondary" id="copy">Copy content</button>
 <button class="secondary" id="download-current">Download PDF</button>

@@ -1,8 +1,8 @@
 {
   "name": "tool-chiboygodwinpascal-creator-ai-b6kws47a",
   "display_name": "Pocket Creator AI",
-  "version": "0.1.8",
-  "description": "Create video scripts, stories, social posts, promotions, captions and structured ebooks using Anna's language model.",
+  "version": "0.1.12",
+  "description": "Generate and safely refine creator content, promotions and structured ebooks using Anna's language model.",
   "host_capabilities": [
     "llm.sample"
   ],
@@ -88,6 +88,13 @@
           "default": ""
         },
         {
+          "name": "brand_voice",
+          "type": "string",
+          "description": "Optional style guidance from the selected brand profile; not a factual source.",
+          "required": false,
+          "default": ""
+        },
+        {
           "name": "book_length",
           "type": "string",
           "description": "Requested ebook size.",
@@ -98,6 +105,94 @@
             "standard",
             "detailed"
           ]
+        }
+      ],
+      "timeout": 120
+    },
+    {
+      "name": "refine",
+      "description": "Refine an existing draft while preserving its format and supplied facts.",
+      "parameters": [
+        {
+          "name": "content",
+          "type": "string",
+          "description": "The current draft text.",
+          "required": true
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "description": "The requested refinement.",
+          "required": true,
+          "enum": [
+            "shorten",
+            "energetic",
+            "hook",
+            "conversational",
+            "clarity"
+          ]
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "description": "The original topic.",
+          "required": true
+        },
+        {
+          "name": "business",
+          "type": "string",
+          "description": "Verified business or product details supplied by the user.",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "The content format.",
+          "required": true,
+          "enum": [
+            "video",
+            "story",
+            "social",
+            "promo",
+            "caption",
+            "ebook"
+          ]
+        },
+        {
+          "name": "tone",
+          "type": "string",
+          "description": "The requested writing tone.",
+          "required": false,
+          "default": "engaging"
+        },
+        {
+          "name": "audience",
+          "type": "string",
+          "description": "The intended audience.",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "brand_voice",
+          "type": "string",
+          "description": "Optional brand voice style guidance; not a factual source.",
+          "required": false,
+          "default": ""
+        },
+        {
+          "name": "platform",
+          "type": "string",
+          "description": "The target platform.",
+          "required": false,
+          "default": "general"
+        },
+        {
+          "name": "book_length",
+          "type": "string",
+          "description": "The ebook size.",
+          "required": false,
+          "default": "standard"
         }
       ],
       "timeout": 120

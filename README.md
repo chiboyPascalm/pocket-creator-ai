@@ -1,27 +1,44 @@
 # Pocket Creator AI
 
-Pocket Creator AI is an offline-first content drafting studio for creators.
+Pocket Creator AI is an AI-powered content studio for creators, small businesses, entrepreneurs and social media managers. AI generation and supported refinements run through Anna and the bundled Creator AI Executa tool; the app does not substitute templates when AI generation fails.
 
 ## Features
-- Video scripts, stories, social posts, product promotions and captions
-- Multiple writing tones
-- Topic-aware draft templates and relevant hashtags
-- Copy and regenerate controls
-- Anna Executa tool interface
-- Built-in drafting without a live AI model or API key
+- Generate video scripts, stories, social posts, product promotions, captions and structured ebooks
+- Choose writing tones, video platforms and durations, target audiences and ebook sizes
+- Save reusable brand profiles with verified business details, preferred voice and audience
+- Maintain a product/service catalogue linked to saved brands
+- Personalize generation with selected brand and product facts while retaining manual business details
+- Edit generated drafts directly
+- Refine drafts by shortening, increasing energy, rewriting the opening hook, making the writing conversational, or improving clarity and flow
+- Preserve original generated content separately from edited/refined content
+- Save, reopen and delete drafts using browser storage and Anna host storage
+- Copy the latest edited content and export current or saved drafts as branded PDFs
+- Preserve factual safeguards, platform hashtag rules and ebook structure requirements
+- Promotional refinements use deterministic transformations rather than free-form AI rewriting, to avoid introducing unsupported product claims
 
-## Validate
+## Validation
+Run the Executa unit tests:
+
+```bash
+python executas/creator-ai/test_promo_factual_guard.py
+```
+
+Validate the Anna app package:
+
 ```bash
 anna-app validate
 anna-app validate --strict
 ```
 
 ## Local development
+
 ```bash
 anna-app dev
 ```
 
-Content is template-generated. Personalize each draft and verify factual or promotional claims before publishing.
+The app requires an active Anna host connection for AI generation and AI-assisted refinement. Saved profiles and drafts use browser storage and Anna host storage. When Anna storage is unavailable, local browser storage may remain available, but cross-session synchronization cannot be guaranteed.
+
+Review factual claims and personalize every draft before publishing.
 
 ## Copyright and licence
 
