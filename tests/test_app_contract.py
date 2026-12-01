@@ -55,6 +55,16 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("brand_voice: profile.brandVoice", JS)
         self.assertNotIn("Preferred brand voice:", JS)
 
+    def test_draft_persistence_serializes_writes(self):
+        self.assertIn("let draftSaveQueue = Promise.resolve()", JS)
+        self.assertIn("draftSaveQueue.then(save, save)", JS)
+
+    def test_draft_persistence_rolls_back_failed_partial_saves(self):
+        self.assertIn("const previousContent = draft.content", JS)
+        self.assertIn("draft.content = previousContent", JS)
+        self.assertIn("Anna storage rollback could not be fully synchronized", JS)
+        self.assertIn("Your previous draft has been restored", JS)
+
     def test_cloud_agent_smoke_test_is_documented(self):
         checklist = (ROOT / "tests/ANNA_CLOUD_AGENT_SMOKE_TEST.md").read_text(encoding="utf-8")
         self.assertIn("fresh-install", checklist)
