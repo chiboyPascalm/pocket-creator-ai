@@ -66,6 +66,13 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Anna storage rollback could not be fully synchronized", JS)
         self.assertIn("Your previous draft has been restored", JS)
 
+    def test_new_draft_save_reports_partial_storage_failures(self):
+        self.assertIn("let localSaved = false", JS)
+        self.assertIn("let hostSaved = !host", JS)
+        self.assertIn("Draft saved locally, but Anna storage did not sync it", JS)
+        self.assertIn("Draft generated, but saving failed", JS)
+        self.assertIn("Draft refined, but saving is incomplete", JS)
+
     def test_cloud_agent_smoke_test_is_documented(self):
         checklist = (ROOT / "tests/ANNA_CLOUD_AGENT_SMOKE_TEST.md").read_text(encoding="utf-8")
         self.assertIn("fresh-install", checklist)
