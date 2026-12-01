@@ -726,23 +726,44 @@ async function saveDraftEntry(content, topic, business, kind, tone, settings = {
   drafts = [entry, ...drafts].slice(0, 50);
   renderSavedDrafts();
 
+  let localSaved = false;
+  let hostSaved = !host;
+
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(drafts));
     localStorage.setItem(LAST_DRAFT_KEY, content);
-  } catch (e) {
-    console.warn("Could not save drafts in browser storage:", e);
+    localSaved = true;
+  } catch (error) {
+    console.warn("Could not save drafts in browser storage:", error);
   }
 
   if (host) {
     try {
       await host.storage.set({key: HISTORY_KEY, value: drafts});
       await host.storage.set({key: LAST_DRAFT_KEY, value: content});
-    } catch (e) {
-      console.warn("Anna draft storage did not save the history:", e);
+      hostSaved = true;
+    } catch (error) {
+      hostSaved = false;
+      console.warn("Anna draft storage did not save the history:", error);
     }
   }
-}
 
+  const saved = localSaved && hostSaved;
+  let message;
+  if (saved && host) {
+    message = "Draft saved to this browser and Anna storage.";
+  } else if (saved) {
+    message = "Draft saved locally. Connect to Anna to sync it across sessions.";
+  } else if (hostSaved) {
+    message = "Draft saved to Anna storage, but the browser cache could not be updated.";
+  } else if (localSaved) {
+    message = "Draft saved locally, but Anna storage did not sync it. Reconnect before relying on cross-session access.";
+  } else {
+    message = "Draft generated, but saving failed. Keep this page open and copy the content before leaving.";
+  }
+  el("status").textContent = message;
+  return {saved, localSaved, hostSaved, message};
+}
 async function restoreDraftHistory() {
   let localDrafts = drafts.slice();
   if (host) {
@@ -992,8 +1013,12 @@ async function refineDraft(action) {
         : "Refinement was not saved. Your previous text is restored in the editor, but storage rollback may be incomplete. Reconnect and check the saved draft before continuing.";
       return;
     }
-    if (!activeDraftId) await saveDraftEntry(current, topic, refinementBusiness, el("kind").value, el("tone").value, {platform:el("platform").value,duration:el("duration").value,audience:profile.audience,book_length:el("book-length").value,brandId:profile.brandId,productId:profile.productId,brandVoice:refinementBrandVoice,manualBusiness:el("business").value.trim(),originalContent:preservedOriginal});
-    el("status").textContent = "Draft refined. Original generated content remains preserved.";
+    const saveResult = !activeDraftId
+      ? await saveDraftEntry(current, topic, refinementBusiness, el("kind").value, el("tone").value, {platform:el("platform").value,duration:el("duration").value,audience:profile.audience,book_length:el("book-length").value,brandId:profile.brandId,productId:profile.productId,brandVoice:refinementBrandVoice,manualBusiness:el("business").value.trim(),originalContent:preservedOriginal})
+      : {saved:true};
+    el("status").textContent = saveResult.saved
+      ? "Draft refined and saved. Original generated content remains preserved."
+      : "Draft refined, but saving is incomplete. " + saveResult.message;
   } catch (error) {
     console.error("Draft refinement failed:", error);
     el("status").textContent = "Refinement failed; your existing draft was kept. " + (error?.message || String(error));
