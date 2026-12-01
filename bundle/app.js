@@ -2,6 +2,7 @@ import { AnnaAppRuntime } from "/static/anna-apps/_sdk/latest/index.js";
 
 const el = id => document.getElementById(id);
 let host = null, version = 0, current = "", originalContent = "", activeDraftId = "", activeDraftBusiness = "", activeDraftBrandVoice = "", draftSaveTimer = null;
+let draftSaveQueue = Promise.resolve();
 let brands = [], products = [];
 const BRAND_KEY = "pocket-creator:brands";
 const PRODUCT_KEY = "pocket-creator:products";
@@ -182,7 +183,8 @@ function editableContent() {
   return current;
 }
 
-async function persistDraftChanges() {
+function persistDraftChanges() {
+  const save = async () => {
   if (!activeDraftId) return null;
   const draft = drafts.find(item => item.id === activeDraftId);
   if (!draft) return false;
@@ -238,6 +240,10 @@ async function persistDraftChanges() {
       : "Edit was not saved. Your previous draft is restored in memory, but storage rollback may be incomplete. Reconnect and check the saved draft before continuing.";
     return false;
   }
+  };
+  const pending = draftSaveQueue.then(save, save);
+  draftSaveQueue = pending.catch(() => {});
+  return pending;
 }
 
 
