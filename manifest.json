@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 4,
   "tags": [
     "creator-ai"
   ],
@@ -24,19 +24,6 @@
         }
       }
     ],
-    "host_api": {
-      "storage": [
-        "get",
-        "set"
-      ],
-      "window": [
-        "set_title",
-        "ready"
-      ],
-      "tools": [
-        "required:bundled:creator-ai"
-      ]
-    },
     "csp_overrides": {},
     "state_merge": "last_writer_wins"
   },
@@ -47,9 +34,6 @@
     "seed_storage": {},
     "user_id": 1
   },
-  "host_capabilities": [
-    "llm.sample"
-  ],
   "required_executas": [
     {
       "tool_id": "bundled:creator-ai",

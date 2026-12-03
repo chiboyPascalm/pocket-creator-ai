@@ -62,8 +62,40 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Cloud Agent", checklist)
 
     def test_app_version_and_required_executa_version_incremented(self):
-        self.assertEqual(APP_META["version"], "0.2.6")
+        self.assertEqual(APP_META["version"], "0.2.7")
         self.assertEqual(APP_MANIFEST["required_executas"][0]["min_version"], "0.1.12")
+
+    def test_create_another_version_reuses_active_draft_settings(self):
+        self.assertIn('el("again").addEventListener("click",()=>generate({reuseActiveDraft:true}))', JS)
+        self.assertIn('drafts.find(draft => draft.id === activeDraftId)', JS)
+        self.assertIn('if (sourceDraft) applyDraftSettings(sourceDraft)', JS)
+        self.assertIn('sourceDraft?.topic || el("topic").value', JS)
+        self.assertIn('sourceDraft?.business ??', JS)
+        self.assertIn('brandVoice: profile.brandVoice', JS)
+        self.assertIn('await saveDraftEntry(content, topic, business, kind, tone, settings)', JS)
+
+    def test_failed_variation_restores_original_active_draft(self):
+        self.assertIn('current = sourceDraft.content', JS)
+        self.assertIn('originalContent = sourceDraft.originalContent || sourceDraft.content', JS)
+        self.assertIn('activeDraftId = sourceDraft.id || ""', JS)
+
+    def test_draft_save_requires_a_durable_history_store(self):
+        self.assertIn("let localHistorySaved = false", JS)
+        self.assertIn("let hostHistorySaved = false", JS)
+        self.assertIn("if (!localHistorySaved && !hostHistorySaved)", JS)
+        self.assertIn("Draft was not saved:", JS)
+
+    def test_draft_state_is_committed_only_after_history_persistence(self):
+        start = JS.index("async function saveDraftEntry(")
+        end = JS.index("\n\nasync function restoreDraftHistory()", start)
+        save_function = JS[start:end]
+        failure_check = save_function.index(
+            "if (!localHistorySaved && !hostHistorySaved)"
+        )
+        state_commit = save_function.index("drafts = nextDrafts;")
+        active_commit = save_function.index("activeDraftId = entry.id;")
+        self.assertLess(failure_check, state_commit)
+        self.assertLess(failure_check, active_commit)
 
 
 if __name__ == "__main__":

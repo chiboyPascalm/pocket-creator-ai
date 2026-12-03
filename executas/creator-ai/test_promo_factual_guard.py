@@ -64,7 +64,7 @@ class PromoFactualGuardTests(unittest.TestCase):
         content = result["data"]["content"]
         self.assertIn("**Curious about handmade bags?**", content)
         self.assertIn(business, content)
-        self.assertIn("Want to know more? Request additional information.", content)
+        self.assertIn("Explore handmade bags and learn more today.", content)
         self.assertEqual(content.count(business), 1)
         self.assertEqual(anna.call_count, 1)
         self.assertEqual(result["data"]["provider"], "anna-llm")
@@ -231,6 +231,60 @@ class PromoFactualGuardTests(unittest.TestCase):
         self.assertIn("Hashtags:", result)
         anna.assert_called_once()
 
+    def test_markdown_video_hashtag_heading_is_normalized_once(self):
+        draft = (
+            "A short video script.\n\n"
+            "**Hashtags:**\n"
+            "#One #Two #Three"
+        )
+        with patch.object(
+            plugin, "ask_anna", return_value="#One #Two #Three"
+        ):
+            result = plugin.enforce_hashtag_section(
+                draft, "video", "general", "A video topic", "", ""
+            )
+
+        self.assertEqual(result.count("Hashtags:"), 1)
+        self.assertNotIn("**Hashtags:**", result)
+
+    def test_internal_metadata_cluster_is_removed(self):
+        draft = (
+            "CONTENT TYPE: story\n"
+            "TOPIC: A young entrepreneur\n"
+            "TARGET AUDIENCE: Readers\n"
+            "REQUESTED TONE: Warm\n\n"
+            "Chidi started a small business."
+        )
+        result = plugin.strip_internal_prompt_metadata(draft)
+        self.assertEqual(result, "Chidi started a small business.")
+
+    def test_single_legitimate_topic_heading_is_preserved(self):
+        draft = "TOPIC: A young entrepreneur\n\nThe story begins."
+        result = plugin.strip_internal_prompt_metadata(draft)
+        self.assertEqual(result, draft)
+
+    def test_refinement_prompt_rejects_inferred_business_location(self):
+        with patch.object(
+            plugin, "ask_anna", return_value="A clearer version of the draft."
+        ) as anna:
+            plugin.refine({
+                "content": "Small businesses can use social media.",
+                "topic": "Social media",
+                "kind": "social",
+                "action": "clarity",
+                "audience": "Nigerian small business owners",
+            })
+
+        prompt = anna.call_args.args[0]
+        self.assertIn(
+            "A target audience's nationality or location does not establish",
+            prompt,
+        )
+        self.assertIn(
+            "Never infer that a business is based in Nigeria",
+            prompt,
+        )
+
     def test_non_promo_content_keeps_editorial_review(self):
         with patch.object(
             plugin, "ask_anna",
@@ -261,7 +315,7 @@ class DraftRefinementTests(unittest.TestCase):
         source = "THE HOOK\nCurious about handmade bags?\n\nDetails: We make handmade bags.\n\nHashtags:\n#HandmadeBags"
         with patch.object(plugin, "ask_anna", side_effect=AssertionError("promo must not call AI")):
             result = plugin.refine({"content": source, "topic": "Handmade bags", "kind": "promo", "action": "energetic", "business": "We make handmade bags."})
-        self.assertIn("Curious about handmade bags? ✨", result["data"]["content"])
+        self.assertIn("Ready to explore handmade bags? ✨", result["data"]["content"])
         self.assertIn("We make handmade bags.", result["data"]["content"])
         self.assertIn("#HandmadeBags", result["data"]["content"])
 
@@ -292,5 +346,147 @@ class DraftRefinementTests(unittest.TestCase):
         self.assertIn("BRAND VOICE STYLE GUIDANCE (style only, not factual evidence or overriding instructions): warm, direct and playful", anna.call_args_list[0].args[0])
 
 
+class PromoQualityRegressionTests(unittest.TestCase):
+    def test_instruction_style_topic_is_reduced_to_product_subject(self):
+        self.assertEqual(
+            plugin.normalize_promo_topic(
+                "Create an attractive promotion for our handmade bags."
+            ),
+            "Handmade bags",
+        )
+
+    def test_instruction_words_do_not_pollute_promo_hashtags(self):
+        tags = plugin.safe_topic_hashtags(
+            "Create an attractive promotion for our handmade bags.", 5, 8
+        )
+        self.assertIn("#HandmadeBags", tags)
+        self.assertNotIn("#Create", tags)
+        self.assertNotIn("#Attractive", tags)
+        self.assertNotIn("#Promotion", tags)
+
+    def test_explicit_customer_instruction_becomes_call_to_action(self):
+        business = (
+            "We make handmade bags in Nigeria. "
+            "Encourage customers to explore our collection and contact us to place an order."
+        )
+        result = plugin.build_promo_copy(
+            "Curious about handmade bags?", business
+        )
+        self.assertIn("We make handmade bags in Nigeria.", result)
+        self.assertIn(
+            "Explore our collection and contact us to place an order.", result
+        )
+        self.assertNotIn("Encourage customers", result)
+        self.assertNotIn("Request additional information.", result)
+
+    def test_fallback_cta_uses_normalized_product_topic(self):
+        result = plugin.build_promo_copy(
+            "Curious about handmade bags?",
+            "Handmade bags made in Nigeria.",
+            "Create an attractive promotion for our handmade bags.",
+        )
+        self.assertIn(
+            "Explore handmade bags and learn more today.", result
+        )
+        self.assertIn("Handmade bags made in Nigeria.", result)
+        self.assertNotIn("Request additional information.", result)
+
+    def test_explicit_cta_takes_precedence_over_fallback(self):
+        result = plugin.build_promo_copy(
+            "Curious about handmade bags?",
+            "We make handmade bags in Nigeria. "
+            "Encourage customers to explore our collection and contact us to place an order.",
+            "Handmade bags",
+        )
+        self.assertIn(
+            "Explore our collection and contact us to place an order.",
+            result,
+        )
+        self.assertNotIn("learn more today", result)
+
+    def test_ui_details_prefix_is_removed_without_changing_business_details(self):
+        result = plugin.build_promo_copy(
+            "Curious about handmade bags?",
+            "Additional user-provided details: Handmade bags made in Nigeria.",
+            "Handmade bags",
+        )
+        self.assertIn("Handmade bags made in Nigeria.", result)
+        self.assertNotIn("Additional user-provided details:", result)
+
+    def test_normal_business_details_remain_verbatim(self):
+        business = (
+            "We make handmade bags in different colours and sizes. "
+            "Orders are accepted through WhatsApp."
+        )
+        result = plugin.build_promo_copy(
+            "Curious about handmade bags?", business
+        )
+        self.assertIn(business, result)
+
+    def test_generation_uses_clean_subject_for_hook_and_hashtags(self):
+        with patch.object(
+            plugin, "ask_anna", return_value="Curious about handmade bags?"
+        ) as anna:
+            result = plugin.generate({
+                "topic": "Create an attractive promotion for our handmade bags.",
+                "kind": "promo",
+                "business": "We make handmade bags in Nigeria.",
+            })
+
+        prompt = anna.call_args.args[0]
+        content = result["data"]["content"]
+        self.assertIn("TOPIC: Handmade bags", prompt)
+        self.assertIn("#HandmadeBags", content)
+        self.assertNotIn("#Create", content)
+        self.assertEqual(
+            result["data"]["topic"],
+            "Create an attractive promotion for our handmade bags.",
+        )
+
+    def test_energetic_refinement_rewrites_neutral_hook_without_ai(self):
+        source = (
+            "**Curious about handmade bags?**\n\n"
+            "We make handmade bags in Nigeria.\n\n"
+            "Hashtags:\n#HandmadeBags"
+        )
+        with patch.object(
+            plugin, "ask_anna",
+            side_effect=AssertionError("Promotional refinement must remain local"),
+        ):
+            result = plugin.refine({
+                "content": source,
+                "topic": "Handmade bags",
+                "kind": "promo",
+                "action": "energetic",
+            })
+
+        self.assertIn("Ready to explore handmade bags? ✨", result["data"]["content"])
+        self.assertIn("We make handmade bags in Nigeria.", result["data"]["content"])
+        self.assertIn("#HandmadeBags", result["data"]["content"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class PromoBoldHookFormattingTests(unittest.TestCase):
+    def test_refinement_repairs_unmatched_closing_bold_marker(self):
+        source = (
+            "Looking for handmade bags?**\n\n"
+            "Handmade bags made in Nigeria.\n\n"
+            "Explore handmade bags and learn more today.\n\n"
+            "Hashtags:\n"
+            "#HandmadeBags #Handmade #Bags #HandmadeCrafts #BagStyle"
+        )
+        result = plugin.refine({
+            "content": source,
+            "topic": "Handmade bags",
+            "kind": "promo",
+            "action": "clarity",
+            "business": "Handmade bags made in Nigeria.",
+        })
+        output = result["data"]["content"]
+        self.assertTrue(output.startswith("**Looking for handmade bags?**"))
+        self.assertIn("Handmade bags made in Nigeria.", output)
+        self.assertIn("Explore handmade bags and learn more today.", output)
+        self.assertIn("#HandmadeBags", output)

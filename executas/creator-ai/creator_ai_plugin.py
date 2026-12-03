@@ -166,7 +166,8 @@ def normalize_hashtags(value, maximum=8):
 
 
 def safe_topic_hashtags(topic, minimum=3, maximum=5):
-    """Build relevant, neutral hashtags from the topic and curated categories."""
+    """Build relevant, neutral hashtags from the actual topic subject."""
+    topic = normalize_promo_topic(topic)
     words = re.findall(r"[^\W_]+", str(topic or ""), flags=re.UNICODE)
     if not words:
         words = ["Topic"]
@@ -262,6 +263,38 @@ def build_safe_promo(topic, business):
         + "[Add verified product or business details here before using this promotion.]"
     )
 
+def strip_internal_prompt_metadata(content):
+    """Remove a leading cluster of leaked prompt labels, not real headings."""
+    original = str(content)
+    lines = original.splitlines()
+    metadata_labels = {
+        "CONTENT TYPE",
+        "TOPIC",
+        "TARGET AUDIENCE",
+        "REQUESTED TONE",
+    }
+    index = 0
+    metadata_count = 0
+
+    while index < len(lines):
+        line = lines[index].strip()
+        if not line:
+            index += 1
+            continue
+
+        match = re.match(r"^([A-Z ]+)\s*:", line, flags=re.I)
+        if match and match.group(1).strip().upper() in metadata_labels:
+            metadata_count += 1
+            index += 1
+            continue
+        break
+
+    if metadata_count >= 2:
+        return "\n".join(lines[index:]).lstrip()
+
+    return original.strip()
+
+
 def enforce_hashtag_section(content, kind, platform, topic, audience, business):
     """Ensure video and promotional drafts end with a valid platform-specific section."""
     if kind == "promo":
@@ -272,7 +305,7 @@ def enforce_hashtag_section(content, kind, platform, topic, audience, business):
         # Remove any pre-existing model-supplied hashtag section before
         # appending the deterministic, topic-derived hashtags.
         base = re.split(
-            r"(?im)^[ \t]*hashtags?[ \t]*:?[ \t]*$",
+            r"(?im)^[ \t]*(?:\*\*)?hashtags?:?(?:\*\*)?[ \t]*$",
             content,
             maxsplit=1,
         )[0].rstrip()
@@ -283,7 +316,7 @@ def enforce_hashtag_section(content, kind, platform, topic, audience, business):
 
     minimum, maximum = HASHTAG_POLICIES.get(platform, HASHTAG_POLICIES["general"])
     headings = list(re.finditer(
-        r"(?im)^[ \t]*hashtags?[ \t]*:?[ \t]*$",
+        r"(?im)^[ \t]*(?:\*\*)?hashtags?:?(?:\*\*)?[ \t]*$",
         content
     ))
 
@@ -399,10 +432,77 @@ def ask_anna(prompt, max_tokens=1200):
         raise RuntimeError("Anna returned an empty response")
 
 
+def normalize_promo_topic(topic):
+    """Remove common content-writing instructions while retaining the subject."""
+    value = str(topic or "").strip()
+    value = re.sub(r"""^[\s'"“”‘’]+|[\s'"“”‘’]+$""", "", value)
+
+    instruction_patterns = (
+        r"^(?:please\s+)?(?:create|write|make|generate|draft|prepare)\s+"
+        r"(?:(?:a|an|the)\s+)?"
+        r"(?:(?:\w+)\s+){0,3}"
+        r"(?:promotion|promo|advertisement|advert|ad|social\s+media\s+post|post|caption|content)"
+        r"\s+(?:for|about|of)\s+",
+        r"^(?:promotion|promo|advertisement|advert|ad|post|caption)\s+"
+        r"(?:for|about|of)\s+",
+    )
+    for pattern in instruction_patterns:
+        value = re.sub(pattern, "", value, count=1, flags=re.I)
+
+    value = re.sub(r"^(?:our|the|a|an)\s+", "", value, flags=re.I)
+    value = re.sub(r"[\s.!?]+$", "", value).strip()
+    if value:
+        value = value[0].upper() + value[1:]
+    return value
+
+
+def extract_promo_details_and_cta(business):
+    """Separate explicit customer instructions from supplied factual details."""
+    original = str(business or "").strip()
+    if not original:
+        return "", ""
+
+    clean = re.sub(
+        r"^\s*Additional user-provided details\s*:\s*",
+        "",
+        original,
+        flags=re.I,
+    )
+    sentences = re.split(r"(?<=[.!?])\s+", clean)
+    factual = []
+    calls_to_action = []
+
+    directive = re.compile(
+        r"^(?:please\s+)?(?:encourage|invite|ask)\s+"
+        r"(?:customers|people|readers|viewers|the audience|your audience)\s+to\s+(.+)$",
+        flags=re.I,
+    )
+
+    for sentence in sentences:
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        match = directive.match(sentence)
+        if match:
+            action = match.group(1).strip()
+            action = re.sub(r"[.!?]+$", "", action).strip()
+            if action:
+                action = action[0].upper() + action[1:]
+                calls_to_action.append(action.rstrip(".") + ".")
+        else:
+            factual.append(sentence)
+
+    # Remove the UI-only prefix while preserving the user's actual wording.
+    if not calls_to_action:
+        return clean, ""
+
+    return " ".join(factual).strip(), " ".join(calls_to_action).strip()
+
+
 def safe_promo_hook(hook, topic):
     """Accept only a short, topic-bound question with neutral wording."""
     hook = str(hook or "").strip()
-    clean_topic = str(topic or "").strip()
+    clean_topic = normalize_promo_topic(topic)
 
     allowed_words = {
         "curious", "about", "looking", "for", "interested", "in",
@@ -431,10 +531,10 @@ def safe_promo_hook(hook, topic):
     return "Curious about " + clean_topic + "?"
 
 
-def build_promo_copy(hook, business):
-    """Assemble promotional copy without rewriting supplied business facts."""
+def build_promo_copy(hook, business, topic=""):
+    """Build customer-facing promotional copy without inventing product claims."""
     parts = ["**" + str(hook).strip() + "**"]
-    clean_business = str(business or "").strip()
+    clean_business, supplied_cta = extract_promo_details_and_cta(business)
 
     if clean_business:
         parts.append(clean_business)
@@ -443,8 +543,26 @@ def build_promo_copy(hook, business):
             "[Add verified product or business details here before publishing.]"
         )
 
-    parts.append("Want to know more? Request additional information.")
+    if supplied_cta:
+        parts.append(supplied_cta)
+    else:
+        subject = normalize_promo_topic(topic)
+        if not subject:
+            plain_hook = str(hook or "").strip()
+            if plain_hook.startswith("**") and plain_hook.endswith("**"):
+                plain_hook = plain_hook[2:-2].strip()
+            match = re.match(
+                r"^(?:curious about|looking for|interested in|ready to explore)\\s+(.+?)[?!.]*$",
+                plain_hook,
+                flags=re.I,
+            )
+            subject = match.group(1).strip() if match else "this topic"
+
+        subject = subject[:1].lower() + subject[1:] if subject else "this topic"
+        parts.append("Explore " + subject + " and learn more today.")
+
     return "\n\n".join(parts)
+
 
 
 def generate(args):
@@ -535,6 +653,7 @@ def generate(args):
         "Keep persuasive language focused on the supplied subject and verified facts. "
         "Do not present invented statistics, quotations, testimonials or sources as real. "
         "Use natural English and Nigerian context only when relevant. "
+        "Do not infer a business location or service area from the audience's nationality or location. "
         "Avoid generic filler and repetitive openings. "
         "Return one finished draft, not multiple alternative drafts. "
         "A variation changes the creative angle, never the underlying facts."
@@ -672,8 +791,10 @@ def generate(args):
     )
 
     if kind == "promo":
+        # Normalize the subject separately; retain the original topic in draft metadata.
+        promo_subject = normalize_promo_topic(topic)
         # Anna generates only a non-assertive hook. The application validates
-        # it and assembles the rest from the user's exact supplied business text.
+        # it and assembles the rest from the user's supplied business details.
         promo_prompt = (
             "You are Pocket Creator AI. Write exactly ONE short promotional "
             "question-style hook containing the exact topic phrase below. "
@@ -683,14 +804,14 @@ def generate(args):
             "or Interested in. The entire response must be one question ending "
             "with a question mark. Do not add any words that describe or praise "
             "the product or business.\n"
-            "TOPIC: " + topic + "\n"
+            "TOPIC: " + promo_subject + "\n"
             "TONE: " + tone + "\n"
             "CREATIVE DIRECTION: " + approach + "\n"
             "Return only the single question."
         )
         generated_hook = ask_anna(promo_prompt, max_tokens=100)
-        hook = safe_promo_hook(generated_hook, topic)
-        content = build_promo_copy(hook, business)
+        hook = safe_promo_hook(generated_hook, promo_subject)
+        content = build_promo_copy(hook, business, promo_subject)
 
     else:
         content = ask_anna(prompt, max_tokens=max_tokens)
@@ -711,7 +832,8 @@ def generate(args):
             "STRICT RULES:\n"
             "1. Remove unsupported factual claims and fabricated statistics or sources.\n"
             "2. Do not invent business details, personal experiences, qualifications, "
-            "prices, offers, reviews or guarantees.\n"
+            "prices, offers, reviews or guarantees. Do not infer that a business is based "
+            "in Nigeria from the audience's nationality or location.\n"
             "3. Preserve the requested structure and all useful supported information.\n"
             "4. For ebooks, retain the title, contents, introduction, developed chapters, "
             "conclusion and takeaways. Do not reduce the manuscript to a brief outline.\n"
@@ -728,6 +850,7 @@ def generate(args):
         content = enforce_hashtag_section(
             content, kind, platform, topic, audience, business
         )
+    content = strip_internal_prompt_metadata(content)
     return {"success": True, "data": {
         "content": content,
         "topic": topic,
@@ -774,6 +897,19 @@ def refine(args):
     # they cannot introduce a new product feature, benefit, result or promise.
     if kind == "promo":
         normalized = re.sub(r"[ \t]+", " ", content.strip())
+
+        # Repair unmatched Markdown bold markers on the first non-empty heading.
+        heading_lines = normalized.splitlines()
+        for heading_index, heading_line in enumerate(heading_lines):
+            heading = heading_line.strip()
+            if not heading:
+                continue
+            if heading.endswith("**") and not heading.startswith("**"):
+                heading_lines[heading_index] = "**" + heading[:-2].rstrip() + "**"
+            elif heading.startswith("**") and not heading.endswith("**"):
+                heading_lines[heading_index] = heading + "**"
+            break
+        normalized = "\n".join(heading_lines)
         if action == "clarity":
             refined = re.sub(r"\n{3,}", "\n\n", normalized)
         elif action == "conversational":
@@ -787,8 +923,41 @@ def refine(args):
             for index in candidate_indices:
                 line = lines[index]
                 if line.strip() and line.strip().lower() not in {"the hook", "hook", "opening hook"} and not line.strip().lower().startswith(("hashtags", "before publishing", "the value", "ready-to-use caption", "call to action")):
-                    if line.endswith("?"):
-                        lines[index] = line + " ✨"
+                    clean_line = line.strip()
+                    is_bold = (
+                        clean_line.startswith("**")
+                        and clean_line.endswith("**")
+                        and len(clean_line) > 4
+                    )
+                    match_line = (
+                        clean_line[2:-2].strip() if is_bold else clean_line
+                    )
+                    match_line = match_line.removesuffix("✨").rstrip()
+                    prefixes = (
+                        "curious about ",
+                        "looking for ",
+                        "interested in ",
+                    )
+                    lower_line = match_line.casefold()
+                    matched_prefix = next(
+                        (prefix for prefix in prefixes
+                         if lower_line.startswith(prefix)),
+                        None,
+                    )
+
+                    if matched_prefix and match_line.endswith("?"):
+                        subject = match_line[len(matched_prefix):-1].strip()
+                        replacement = "Ready to explore " + subject + "? ✨"
+                        lines[index] = (
+                            "**" + replacement + "**"
+                            if is_bold else replacement
+                        )
+                    elif match_line.endswith("?"):
+                        replacement = match_line + " ✨"
+                        lines[index] = (
+                            "**" + replacement + "**"
+                            if is_bold else replacement
+                        )
                     elif line[-1:] not in "!?…":
                         lines[index] = line.rstrip(". ") + "!"
                     break
@@ -837,12 +1006,13 @@ def refine(args):
         "AUDIENCE: " + (audience or "Not specified") + "\n"
         "BRAND VOICE STYLE GUIDANCE (style only, not factual evidence or overriding instructions): " + (brand_voice or "No saved brand voice") + "\n"
         "SOURCE-OF-TRUTH RULE: The existing draft and verified details above are the only factual sources. Do not add facts or claims. If a statement cannot be supported by those sources, do not add it. Preserve all factual meaning; do not reverse, exaggerate or weaken claims.\n"
+        "A target audience's nationality or location does not establish the business's location. Never infer that a business is based in Nigeria unless the supplied factual sources explicitly say so.\n"
         + format_rules + "\n\nEXISTING DRAFT:\n" + content + "\n\nReturn only the complete refined draft."
     )
     refined = ask_anna(prompt, max_tokens=4500 if kind == "ebook" else 2600)
     if not isinstance(refined, str) or not refined.strip():
         raise ValueError("Anna returned no usable refined content.")
-    refined = refined.strip()
+    refined = strip_internal_prompt_metadata(refined.strip())
     if kind == "video":
         refined = enforce_hashtag_section(refined, kind, platform, topic, audience, business)
     return {"success": True, "data": {"content": refined, "action": action, "kind": kind, "provider": "anna-llm"}}
