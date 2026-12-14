@@ -15,6 +15,8 @@ Pocket Creator AI is a content-production workspace for creators, small business
 - Plan content with dated tasks and progress statuses in both a list and a visual monthly calendar
 - Select a calendar day to schedule a new item
 - Edit planner tasks, change their dates and update their status
+- Preview Markdown documents with headings, emphasis, lists, quotes and dividers
+- Print a clean document layout or save it as PDF using the device print dialog
 - Keep working when Anna or an AI service is unavailable
 
 Standalone drafts, planner items, custom templates and workspace backups are handled in the browser on the current device. They are not automatically synchronized between devices or browser profiles. Export a JSON backup before clearing browser data or changing devices.
