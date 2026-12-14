@@ -62,7 +62,7 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Cloud Agent", checklist)
 
     def test_app_version_and_required_executa_version_incremented(self):
-        self.assertEqual(APP_META["version"], "0.4.0")
+        self.assertEqual(APP_META["version"], "0.5.0")
         self.assertEqual(APP_MANIFEST["required_executas"][0]["min_version"], "0.1.12")
 
     def test_create_another_version_reuses_active_draft_settings(self):
@@ -114,6 +114,18 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("function updateMetrics()", standalone)
         self.assertNotIn("AnnaAppRuntime", standalone)
 
+
+    def test_workspace_backup_duplicate_and_planner_edit_are_available(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-backup-export", "studio-backup-import", "studio-backup-file",
+                           "planner-edit-id", "planner-cancel-edit"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function duplicateDraft(", "function exportWorkspaceBackup(",
+                       "function importWorkspaceBackup(", "function editPlannerItem(",
+                       "function resetPlannerForm(", "schemaVersion: 1"):
+            self.assertIn(marker, standalone)
+        self.assertIn("5 * 1024 * 1024", standalone)
+        self.assertIn("window.confirm(", standalone)
 
     def test_standalone_workspace_has_search_folders_templates_and_calendar(self):
         standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
