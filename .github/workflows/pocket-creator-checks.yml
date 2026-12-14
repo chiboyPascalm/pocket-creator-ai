@@ -26,6 +26,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install Anna App CLI
+        run: npm install --global @anna-ai/cli@0.1.74
+      - name: Validate Anna app package
+        run: anna-app validate
+      - name: Strictly validate Anna app package
+        run: anna-app validate --strict
       - name: Validate JSON manifests
         run: |
           python -m json.tool app.json > /dev/null
