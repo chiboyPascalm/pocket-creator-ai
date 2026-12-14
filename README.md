@@ -17,9 +17,12 @@ Pocket Creator AI is a content-production workspace for creators, small business
 - Edit planner tasks, change their dates and update their status
 - Preview Markdown documents with headings, emphasis, lists, quotes and dividers
 - Print a clean document layout or save it as PDF using the device print dialog
+- Store up to 40 locally processed JPG/PNG/WebP images in the browser's IndexedDB library
+- Insert local image references into Markdown documents and preview or print the embedded images
+- Include saved images in JSON workspace backups and restore them with the rest of the project
 - Keep working when Anna or an AI service is unavailable
 
-Standalone drafts, planner items, custom templates and workspace backups are handled in the browser on the current device. They are not automatically synchronized between devices or browser profiles. Export a JSON backup before clearing browser data or changing devices.
+Standalone drafts, planner items, custom templates and workspace backups are handled in the browser on the current device. Images are stored separately in IndexedDB and are included in version 2 JSON workspace backups. They are not automatically synchronized between devices or browser profiles. Export a JSON backup before clearing browser data or changing devices.
 
 ## Optional AI tools
 - Generate video scripts, stories, social posts, product promotions, captions and structured ebooks
