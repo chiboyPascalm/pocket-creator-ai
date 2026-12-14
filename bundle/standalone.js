@@ -391,9 +391,22 @@ function renderCalendar(){
 function changeCalendarMonth(delta){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+delta,1);selectedCalendarDate="";renderCalendar();}
 
 function exportWorkspaceBackup() {
+  const current = editorValues();
+  const backupDrafts = [...drafts];
+  if (current.content.trim()) {
+    const index = backupDrafts.findIndex(item => item.id === activeId);
+    const existing = index >= 0 ? backupDrafts[index] : null;
+    const entry = {
+      id: existing?.id || makeId(), ...current,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    if (index >= 0) backupDrafts[index] = entry;
+    else if (backupDrafts.length < MAX_DRAFTS) backupDrafts.unshift(entry);
+  }
   const payload = {
     schemaVersion: 1, exportedAt: new Date().toISOString(),
-    drafts, planner, customTemplates
+    drafts: backupDrafts, planner, customTemplates
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {type: "application/json;charset=utf-8"});
   const url = URL.createObjectURL(blob);
@@ -445,9 +458,19 @@ function importWorkspaceBackup(file) {
         return {id: cleanText(item.id, 100) || makeId(), name: cleanText(item.name, 60) || "Custom template", content: cleanText(item.content, 50000), updatedAt: cleanText(item.updatedAt, 40)};
       });
       if (!window.confirm("Restore this backup and replace the current drafts, planner and custom templates on this device? Export a backup of current work first if you need to keep it.")) return;
-      localStorage.setItem(DRAFTS_KEY, JSON.stringify(safeDrafts));
-      localStorage.setItem(PLANNER_KEY, JSON.stringify(safePlanner));
-      localStorage.setItem(CUSTOM_TEMPLATES_KEY, JSON.stringify(safeTemplates));
+      const previous = {
+        drafts: localStorage.getItem(DRAFTS_KEY), planner: localStorage.getItem(PLANNER_KEY),
+        templates: localStorage.getItem(CUSTOM_TEMPLATES_KEY)
+      };
+      try {
+        localStorage.setItem(DRAFTS_KEY, JSON.stringify(safeDrafts));
+        localStorage.setItem(PLANNER_KEY, JSON.stringify(safePlanner));
+        localStorage.setItem(CUSTOM_TEMPLATES_KEY, JSON.stringify(safeTemplates));
+      } catch (storageError) {
+        [[DRAFTS_KEY, previous.drafts], [PLANNER_KEY, previous.planner], [CUSTOM_TEMPLATES_KEY, previous.templates]]
+          .forEach(([key, value]) => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
+        throw storageError;
+      }
       drafts = safeDrafts; planner = safePlanner; customTemplates = safeTemplates; activeId = "";
       $("studio-title").value = ""; $("studio-category").value = "General";
       $("studio-folder").value = ""; $("studio-editor").value = "";
