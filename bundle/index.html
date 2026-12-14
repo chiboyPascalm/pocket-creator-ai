@@ -212,6 +212,9 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
     <button type="button" class="secondary" id="studio-new">New document</button>
     <button type="button" class="secondary" id="studio-save">Save draft</button>
     <button type="button" class="secondary" id="studio-export">Export .txt</button>
+    <button type="button" class="secondary" id="studio-backup-export">Backup workspace</button>
+    <button type="button" class="secondary" id="studio-backup-import">Restore backup</button>
+    <input id="studio-backup-file" type="file" accept="application/json,.json" hidden>
     <button type="button" class="secondary" id="studio-clean">Clean spacing</button>
     <button type="button" class="secondary draft-delete" id="studio-delete">Delete draft</button>
   </div>
@@ -229,7 +232,8 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
     <div class="field"><label for="planner-date">Planned date</label><input id="planner-date" type="date"></div>
     <div class="field"><label for="planner-status">Status</label><select id="planner-status"><option value="idea">Idea</option><option value="drafting">Drafting</option><option value="ready">Ready to publish</option><option value="published">Published</option></select></div>
   </div>
-  <button type="button" class="secondary" id="planner-add">Add to planner</button>
+  <input type="hidden" id="planner-edit-id" value="">
+  <div class="standalone-toolbar"><button type="button" class="secondary" id="planner-add">Add to planner</button><button type="button" class="secondary" id="planner-cancel-edit" hidden>Cancel edit</button></div>
   <div id="planner-status-message" class="studio-status" role="status" aria-live="polite">Planner items are stored locally on this device.</div>
   <div id="planner-items" class="studio-list"><div class="studio-empty">No planned content yet.</div></div>
 <div class="studio-calendar-head"><button type="button" class="secondary" id="calendar-prev" aria-label="Previous month">‹</button><strong id="calendar-month-label">Month YYYY</strong><button type="button" class="secondary" id="calendar-next" aria-label="Next month">›</button></div>
