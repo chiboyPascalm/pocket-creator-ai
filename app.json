@@ -1,7 +1,7 @@
 {
   "name": "Pocket Creator AI",
   "tagline": "Turn ideas into content worth sharing",
-  "description": "Pocket Creator AI is a standalone content-production workspace with a Markdown writing editor, reusable built-in and custom templates, searchable and folder-organized local documents, word and character counts, text export, and a visual monthly content calendar and planner. Optional AI tools add script, story, social post, promotion, caption and ebook generation through Anna's bundled Creator AI Executa. Core writing, organization, planning, saving and export workflows remain usable without invoking an AI model.",
+  "description": "Pocket Creator AI is a standalone content-production workspace with Markdown writing, reusable templates, searchable folder-organized documents, local backups and restore, document duplication, and an editable monthly content planner. Optional AI tools add script, story, social post, promotion, caption and ebook generation through Anna's bundled Creator AI Executa. Core writing, organization, planning, saving and export workflows remain usable without invoking an AI model.",
   "category": "productivity",
   "slug": "pocket-creator-ai",
   "bundled_executas": {
@@ -9,5 +9,5 @@
       "path": "executas/creator-ai"
     }
   },
-  "version": "0.4.0"
+  "version": "0.5.0"
 }
