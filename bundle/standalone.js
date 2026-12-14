@@ -131,10 +131,13 @@ function renderDrafts() {
     const open = document.createElement("button");
     open.type = "button"; open.className = "secondary"; open.textContent = "Open";
     open.addEventListener("click", () => openDraft(item.id));
+    const duplicate = document.createElement("button");
+    duplicate.type = "button"; duplicate.className = "secondary"; duplicate.textContent = "Duplicate";
+    duplicate.addEventListener("click", () => duplicateDraft(item.id));
     const remove = document.createElement("button");
     remove.type = "button"; remove.className = "secondary draft-delete"; remove.textContent = "Delete";
     remove.addEventListener("click", () => deleteDraft(item.id));
-    actions.append(open, remove);
+    actions.append(open, duplicate, remove);
     row.append(main, actions);
     root.append(row);
   });
@@ -159,6 +162,27 @@ function openDraft(id) {
   setStatus("studio-status", "Opened " + (item.title || "Untitled document") + ".", "success");
   $("studio-editor").focus();
 }
+function duplicateDraft(id) {
+  const source = drafts.find(item => item.id === id);
+  if (!source) return;
+  if (drafts.length >= MAX_DRAFTS) {
+    setStatus("studio-status", "Draft limit reached. Delete an older draft before duplicating.", "error");
+    return;
+  }
+  const now = new Date().toISOString();
+  const copy = {...source, id: makeId(), title: ((source.title || "Untitled document") + " (copy)").slice(0, 120), createdAt: now, updatedAt: now};
+  const next = [copy, ...drafts];
+  try {
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(next));
+    drafts = next;
+    renderDrafts();
+    openDraft(copy.id);
+    setStatus("studio-status", "A separate copy was created and opened.", "success");
+  } catch (error) {
+    setStatus("studio-status", "Could not duplicate this draft. Check available device storage.", "error");
+  }
+}
+
 function deleteDraft(id) {
   const next = drafts.filter(item => item.id !== id);
   try {
@@ -232,6 +256,9 @@ function renderPlanner() {
     main.append(date, title, meta);
     const actions = document.createElement("div");
     actions.className = "studio-item-actions";
+    const edit = document.createElement("button");
+    edit.type = "button"; edit.className = "secondary"; edit.textContent = "Edit";
+    edit.addEventListener("click", () => editPlannerItem(item.id));
     const cycle = document.createElement("button");
     cycle.type = "button"; cycle.className = "secondary";
     cycle.textContent = item.status === "published" ? "Mark idea" : "Next status";
@@ -239,7 +266,7 @@ function renderPlanner() {
     const remove = document.createElement("button");
     remove.type = "button"; remove.className = "secondary draft-delete"; remove.textContent = "Delete";
     remove.addEventListener("click", () => deletePlannerItem(item.id));
-    actions.append(cycle, remove);
+    actions.append(edit, cycle, remove);
     row.append(main, actions);
     root.append(row);
   });
@@ -262,14 +289,42 @@ function addPlannerItem() {
     $("planner-title").focus();
     return;
   }
-  const next = [{
-    id: makeId(), title: title.slice(0, 160), date: $("planner-date").value,
-    status: $("planner-status").value, createdAt: new Date().toISOString()
-  }, ...planner].slice(0, MAX_PLANNER_ITEMS);
-  if (persistPlanner(next)) {
-    $("planner-title").value = "";
-    setStatus("planner-status-message", "Added to your local content planner.", "success");
+  const editId = $("planner-edit-id").value;
+  const existing = planner.find(item => item.id === editId);
+  if (!existing && planner.length >= MAX_PLANNER_ITEMS) {
+    setStatus("planner-status-message", "Planner limit reached. Delete an older item first.", "error");
+    return;
   }
+  const entry = {
+    ...(existing || {}), id: existing?.id || makeId(), title: title.slice(0, 160),
+    date: $("planner-date").value, status: $("planner-status").value,
+    createdAt: existing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString()
+  };
+  const next = existing ? planner.map(item => item.id === editId ? entry : item) : [entry, ...planner];
+  if (persistPlanner(next)) {
+    resetPlannerForm();
+    setStatus("planner-status-message", existing ? "Planner item updated." : "Added to your local content planner.", "success");
+  }
+}
+function resetPlannerForm() {
+  $("planner-edit-id").value = "";
+  $("planner-title").value = "";
+  $("planner-date").value = "";
+  $("planner-status").value = "idea";
+  $("planner-add").textContent = "Add to planner";
+  $("planner-cancel-edit").hidden = true;
+}
+function editPlannerItem(id) {
+  const item = planner.find(entry => entry.id === id);
+  if (!item) return;
+  $("planner-edit-id").value = item.id;
+  $("planner-title").value = item.title || "";
+  $("planner-date").value = item.date || "";
+  $("planner-status").value = ["idea", "drafting", "ready", "published"].includes(item.status) ? item.status : "idea";
+  $("planner-add").textContent = "Save changes";
+  $("planner-cancel-edit").hidden = false;
+  $("planner-title").focus();
+  setStatus("planner-status-message", "Editing planner item. Change its date or status, then save.", "success");
 }
 function cyclePlannerStatus(id) {
   const stages = ["idea", "drafting", "ready", "published"];
@@ -335,6 +390,76 @@ function renderCalendar(){
 }
 function changeCalendarMonth(delta){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+delta,1);selectedCalendarDate="";renderCalendar();}
 
+function exportWorkspaceBackup() {
+  const payload = {
+    schemaVersion: 1, exportedAt: new Date().toISOString(),
+    drafts, planner, customTemplates
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type: "application/json;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = "pocket-creator-workspace-backup.json";
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus("studio-status", "Workspace backup exported. Keep this file somewhere safe.", "success");
+}
+function importWorkspaceBackup(file) {
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    setStatus("studio-status", "Backup is larger than the 5 MB safety limit.", "error");
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => setStatus("studio-status", "Could not read the selected backup file.", "error");
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(String(reader.result || ""));
+      const validArray = (value, max) => Array.isArray(value) && value.length <= max;
+      if (!data || data.schemaVersion !== 1 ||
+          !validArray(data.drafts, MAX_DRAFTS) ||
+          !validArray(data.planner, MAX_PLANNER_ITEMS) ||
+          !validArray(data.customTemplates, MAX_CUSTOM_TEMPLATES)) {
+        throw new Error("Unsupported or invalid backup structure.");
+      }
+      const cleanText = (value, max) => typeof value === "string" ? value.slice(0, max) : "";
+      const safeDrafts = data.drafts.map(item => {
+        if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.content !== "string") throw new Error("Invalid draft entry.");
+        return {
+          id: item.id.slice(0, 100), title: cleanText(item.title, 120) || "Untitled document",
+          category: cleanText(item.category, 60) || "General", folder: cleanText(item.folder, 60),
+          content: cleanText(item.content, 50000), createdAt: cleanText(item.createdAt, 40),
+          updatedAt: cleanText(item.updatedAt, 40)
+        };
+      });
+      const safePlanner = data.planner.map(item => {
+        if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.title !== "string") throw new Error("Invalid planner entry.");
+        return {
+          id: item.id.slice(0, 100), title: cleanText(item.title, 160),
+          date: /^\d{4}-\d{2}-\d{2}$/.test(item.date || "") ? item.date : "",
+          status: ["idea", "drafting", "ready", "published"].includes(item.status) ? item.status : "idea",
+          createdAt: cleanText(item.createdAt, 40), updatedAt: cleanText(item.updatedAt, 40)
+        };
+      });
+      const safeTemplates = data.customTemplates.map(item => {
+        if (!item || typeof item !== "object" || typeof item.name !== "string" || typeof item.content !== "string") throw new Error("Invalid custom template.");
+        return {id: cleanText(item.id, 100) || makeId(), name: cleanText(item.name, 60) || "Custom template", content: cleanText(item.content, 50000), updatedAt: cleanText(item.updatedAt, 40)};
+      });
+      if (!window.confirm("Restore this backup and replace the current drafts, planner and custom templates on this device? Export a backup of current work first if you need to keep it.")) return;
+      localStorage.setItem(DRAFTS_KEY, JSON.stringify(safeDrafts));
+      localStorage.setItem(PLANNER_KEY, JSON.stringify(safePlanner));
+      localStorage.setItem(CUSTOM_TEMPLATES_KEY, JSON.stringify(safeTemplates));
+      drafts = safeDrafts; planner = safePlanner; customTemplates = safeTemplates; activeId = "";
+      $("studio-title").value = ""; $("studio-category").value = "General";
+      $("studio-folder").value = ""; $("studio-editor").value = "";
+      persistCurrent(); renderCustomTemplates(); updateMetrics(); renderDrafts(); renderPlanner(); renderCalendar();
+      setStatus("studio-status", "Backup restored on this device.", "success");
+    } catch (error) {
+      setStatus("studio-status", "Backup not restored: " + (error.message || "invalid file"), "error");
+    }
+  };
+  reader.readAsText(file);
+}
+
 function initStandaloneWorkspace() {
   $("studio-editor").addEventListener("input", () => {
     updateMetrics(); persistCurrent(); clearTimeout(saveTimer);
@@ -370,6 +495,16 @@ function initStandaloneWorkspace() {
   $("studio-new").addEventListener("click", newDocument);
   document.querySelectorAll("[data-format]").forEach(button=>button.addEventListener("click",()=>insertMarkdown(button.dataset.format)));
   $("calendar-prev").addEventListener("click",()=>changeCalendarMonth(-1));$("calendar-next").addEventListener("click",()=>changeCalendarMonth(1));
+  $("studio-backup-export").addEventListener("click", exportWorkspaceBackup);
+  $("studio-backup-import").addEventListener("click", () => $("studio-backup-file").click());
+  $("studio-backup-file").addEventListener("change", event => {
+    importWorkspaceBackup(event.target.files?.[0]);
+    event.target.value = "";
+  });
+  $("planner-cancel-edit").addEventListener("click", () => {
+    resetPlannerForm();
+    setStatus("planner-status-message", "Planner edit cancelled.", "success");
+  });
   $("studio-save").addEventListener("click", () => saveDraft());
   $("studio-export").addEventListener("click", exportText);
   $("studio-clean").addEventListener("click", () => {
