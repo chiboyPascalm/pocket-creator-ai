@@ -62,7 +62,7 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Cloud Agent", checklist)
 
     def test_app_version_and_required_executa_version_incremented(self):
-        self.assertEqual(APP_META["version"], "0.2.7")
+        self.assertEqual(APP_META["version"], "0.3.0")
         self.assertEqual(APP_MANIFEST["required_executas"][0]["min_version"], "0.1.12")
 
     def test_create_another_version_reuses_active_draft_settings(self):
