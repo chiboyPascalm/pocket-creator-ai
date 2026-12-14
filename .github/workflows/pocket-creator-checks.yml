@@ -35,5 +35,7 @@ jobs:
         run: node --check bundle/standalone.js
       - name: Run app contract tests
         run: python tests/test_app_contract.py
+      - name: Validate Anna package layout
+        run: python tests/test_package_layout.py
       - name: Run Executa regression tests
         run: python executas/creator-ai/test_promo_factual_guard.py
