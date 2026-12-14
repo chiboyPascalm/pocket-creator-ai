@@ -153,9 +153,9 @@ class AppContractTests(unittest.TestCase):
             self.assertIn('id="' + element_id + '"', HTML)
         for marker in ("function duplicateDraft(", "function exportWorkspaceBackup(",
                        "function importWorkspaceBackup(", "function editPlannerItem(",
-                       "function resetPlannerForm(", "schemaVersion: 1"):
+                       "function resetPlannerForm(", "schemaVersion: 2"):
             self.assertIn(marker, standalone)
-        self.assertIn("5 * 1024 * 1024", standalone)
+        self.assertIn("30 * 1024 * 1024", standalone)
         self.assertIn("window.confirm(", standalone)
 
     def test_standalone_workspace_has_search_folders_templates_and_calendar(self):
