@@ -62,7 +62,7 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Cloud Agent", checklist)
 
     def test_app_version_and_required_executa_version_incremented(self):
-        self.assertEqual(APP_META["version"], "0.6.0")
+        self.assertEqual(APP_META["version"], "0.7.0")
         self.assertEqual(APP_MANIFEST["required_executas"][0]["min_version"], "0.1.12")
 
     def test_create_another_version_reuses_active_draft_settings(self):
@@ -114,6 +114,23 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("function updateMetrics()", standalone)
         self.assertNotIn("AnnaAppRuntime", standalone)
 
+
+    def test_local_image_library_and_image_aware_workspace_backup(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-image-add", "studio-image-files", "studio-image-status", "studio-image-gallery"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function openImageDatabase(", "function imageLibraryList(",
+                       "function imageLibraryPut(", "function imageLibraryReplace(",
+                       "function addImages(", "function insertImageIntoDocument(",
+                       "function renderImageLibrary(", "function hydratePreviewImages(",
+                       "function imageBlobToDataUrl(", "function imageDataUrlToBlob(",
+                       "schemaVersion: 2", "MAX_LIBRARY_IMAGES = 40",
+                       "MAX_IMAGE_BYTES = 1500000", "data-pocket-image"):
+            self.assertIn(marker, standalone)
+        self.assertIn("indexedDB.open(", standalone)
+        self.assertIn("await imageLibraryReplace(safeImages)", standalone)
+        self.assertIn("15 * 1024 * 1024", standalone)
+        self.assertIn("accept=\"image/jpeg,image/png,image/webp\"", HTML)
 
     def test_standalone_markdown_preview_and_print_pdf(self):
         standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
