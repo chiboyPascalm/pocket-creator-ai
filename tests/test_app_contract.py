@@ -62,7 +62,7 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Cloud Agent", checklist)
 
     def test_app_version_and_required_executa_version_incremented(self):
-        self.assertEqual(APP_META["version"], "0.5.0")
+        self.assertEqual(APP_META["version"], "0.6.0")
         self.assertEqual(APP_MANIFEST["required_executas"][0]["min_version"], "0.1.12")
 
     def test_create_another_version_reuses_active_draft_settings(self):
@@ -114,6 +114,19 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("function updateMetrics()", standalone)
         self.assertNotIn("AnnaAppRuntime", standalone)
 
+
+    def test_standalone_markdown_preview_and_print_pdf(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-preview", "studio-print-pdf", "studio-print-preview",
+                           "studio-preview-title", "studio-preview-content", "studio-preview-close"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function markdownToPreview(", "function markdownInline(",
+                       "function escapePreviewHtml(", "function updateDocumentPreview(",
+                       "function printDocumentPdf(", "window.print()"):
+            self.assertIn(marker, standalone)
+        self.assertIn("@media print", HTML)
+        self.assertIn("body.printing #studio-print-preview", HTML)
+        self.assertIn("Save as PDF", HTML)
 
     def test_workspace_backup_duplicate_and_planner_edit_are_available(self):
         standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
