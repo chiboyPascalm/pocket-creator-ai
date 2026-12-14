@@ -9,6 +9,13 @@ let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
 let selectedCalendarDate = "";
 const MAX_DRAFTS = 100;
 const MAX_PLANNER_ITEMS = 100;
+const MAX_LIBRARY_IMAGES = 40;
+const MAX_IMAGE_BYTES = 1500000;
+const IMAGE_DB_NAME = "pocket-creator-image-library";
+const IMAGE_STORE_NAME = "images";
+let imageDbPromise = null;
+let previewImageUrls = [];
+
 const templates = {
   social: "Opening hook:\n\nMain message:\n\nUseful detail or example:\n\nCall to action:\n\nHashtags:",
   caption: "Main message:\n\nSupporting detail:\n\nCall to action:",
@@ -216,6 +223,190 @@ function newDocument() {
   setStatus("studio-status", "New blank document ready.", "success");
   $("studio-title").focus();
 }
+function openImageDatabase() {
+  if (!("indexedDB" in window)) return Promise.reject(new Error("This browser does not support local image storage."));
+  if (!imageDbPromise) imageDbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(IMAGE_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) db.createObjectStore(IMAGE_STORE_NAME, {keyPath: "id"});
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Could not open the image library."));
+  });
+  return imageDbPromise;
+}
+async function imageLibraryList() {
+  const db = await openImageDatabase();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(IMAGE_STORE_NAME, "readonly").objectStore(IMAGE_STORE_NAME).getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error || new Error("Could not read image library."));
+  });
+}
+async function imageLibraryPut(record) {
+  const db = await openImageDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE_NAME, "readwrite");
+    tx.objectStore(IMAGE_STORE_NAME).put(record);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not save image."));
+    tx.onabort = () => reject(tx.error || new Error("Image save was cancelled."));
+  });
+}
+async function imageLibraryReplace(records) {
+  const db = await openImageDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE_NAME, "readwrite");
+    const store = tx.objectStore(IMAGE_STORE_NAME);
+    store.clear();
+    records.forEach(record => store.put(record));
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not restore image library."));
+    tx.onabort = () => reject(tx.error || new Error("Image restore was cancelled."));
+  });
+}
+async function imageLibraryDelete(id) {
+  const db = await openImageDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMAGE_STORE_NAME, "readwrite");
+    tx.objectStore(IMAGE_STORE_NAME).delete(id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not remove image."));
+  });
+}
+function imageFileToBlob(file) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { reject(new Error("Use a JPG, PNG or WebP image.")); return; }
+    if (typeof createImageBitmap !== "function") { reject(new Error("This browser cannot process local images safely.")); return; }
+    createImageBitmap(file).then(bitmap => {
+      const maxSide = 1800, scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) { bitmap.close?.(); reject(new Error("Image processing is unavailable.")); return; }
+      context.fillStyle = "#ffffff"; context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      canvas.toBlob(blob => {
+        if (!blob) { reject(new Error("Could not process this image.")); return; }
+        if (blob.size > MAX_IMAGE_BYTES) { reject(new Error("Processed image is still larger than 1.5 MB.")); return; }
+        resolve(blob);
+      }, "image/jpeg", 0.82);
+    }).catch(() => reject(new Error("This image could not be opened.")));
+  });
+}
+async function addImages(files) {
+  const selected = Array.from(files || []);
+  if (!selected.length) return;
+  try {
+    const existing = await imageLibraryList();
+    if (existing.length + selected.length > MAX_LIBRARY_IMAGES) {
+      setStatus("studio-image-status", "The library holds up to 40 images. Remove an image before adding more.", "error");
+      return;
+    }
+    let added = 0;
+    for (const file of selected) {
+      try {
+        const blob = await imageFileToBlob(file);
+        await imageLibraryPut({id: makeId().replace(/[^A-Za-z0-9_-]/g, ""), name: String(file.name || "image").slice(0, 120), type: "image/jpeg", blob, createdAt: new Date().toISOString()});
+        added++;
+      } catch (error) {
+        setStatus("studio-image-status", (file.name || "Image") + ": " + error.message, "error");
+      }
+    }
+    await renderImageLibrary();
+    if (added) setStatus("studio-image-status", added + " image(s) added to this device's library.", "success");
+  } catch (error) {
+    setStatus("studio-image-status", error.message || "Image library is unavailable.", "error");
+  }
+}
+function insertImageIntoDocument(id, name) {
+  const alt = String(name || "Image").replace(/\.[^.]+$/, "").replace(/[\[\]\n\r]/g, " ").slice(0, 100) || "Image";
+  const editor = $("studio-editor"), marker = "![" + alt + "](pocket-image:" + id + ")";
+  const start = editor.selectionStart, end = editor.selectionEnd;
+  const before = editor.value.slice(0, start), after = editor.value.slice(end);
+  const prefix = before && !before.endsWith("\n") ? "\n" : "";
+  const suffix = after && !after.startsWith("\n") ? "\n" : "";
+  editor.value = before + prefix + marker + suffix + after;
+  const cursor = (before + prefix + marker + suffix).length;
+  editor.setSelectionRange(cursor, cursor);
+  editor.dispatchEvent(new Event("input", {bubbles: true}));
+  editor.focus();
+  setStatus("studio-image-status", "Image reference inserted into your document.", "success");
+}
+async function renderImageLibrary() {
+  const root = $("studio-image-gallery");
+  previewImageUrls.forEach(url => URL.revokeObjectURL(url));
+  previewImageUrls = [];
+  root.replaceChildren();
+  try {
+    const images = await imageLibraryList();
+    if (!images.length) {
+      const empty = document.createElement("div"); empty.className = "studio-empty";
+      empty.textContent = "Your image library is empty. Add a JPG, PNG or WebP image to begin.";
+      root.append(empty); return;
+    }
+    images.forEach(record => {
+      const card = document.createElement("div"); card.className = "studio-image-card";
+      const image = document.createElement("img"); image.alt = record.name || "Saved image";
+      const url = URL.createObjectURL(record.blob); previewImageUrls.push(url); image.src = url;
+      const name = document.createElement("div"); name.className = "studio-image-name"; name.textContent = record.name || "Image";
+      const insert = document.createElement("button"); insert.type = "button"; insert.className = "secondary"; insert.textContent = "Insert";
+      insert.addEventListener("click", () => insertImageIntoDocument(record.id, record.name));
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary"; remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        const references = [editorValues().content, ...drafts.map(draft => draft.content || "")].some(content => content.includes("pocket-image:" + record.id));
+        if (references && !window.confirm("This image is referenced by a document. Remove it from the library anyway? Those document references will no longer display the image.")) return;
+        try { await imageLibraryDelete(record.id); await renderImageLibrary(); setStatus("studio-image-status", "Image removed from this device.", "success"); }
+        catch (error) { setStatus("studio-image-status", error.message || "Could not remove image.", "error"); }
+      });
+      card.append(image, name, insert, remove); root.append(card);
+    });
+  } catch (error) {
+    const empty = document.createElement("div"); empty.className = "studio-empty";
+    empty.textContent = error.message || "Image library is unavailable in this browser.";
+    root.append(empty);
+  }
+}
+async function hydratePreviewImages() {
+  const nodes = $("studio-preview-content").querySelectorAll("img[data-pocket-image]");
+  for (const node of nodes) {
+    try {
+      const db = await openImageDatabase();
+      const record = await new Promise((resolve, reject) => {
+        const request = db.transaction(IMAGE_STORE_NAME, "readonly").objectStore(IMAGE_STORE_NAME).get(node.dataset.pocketImage);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+      if (record?.blob) {
+        const url = URL.createObjectURL(record.blob); previewImageUrls.push(url); node.src = url;
+      } else {
+        node.alt = (node.alt || "Image") + " (missing from local library)";
+        node.classList.add("studio-image-missing");
+      }
+    } catch (error) { node.alt = (node.alt || "Image") + " (could not load)"; }
+  }
+}
+function imageBlobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("Could not encode image for backup."));
+    reader.readAsDataURL(blob);
+  });
+}
+function imageDataUrlToBlob(dataUrl) {
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) throw new Error("Backup contains an unsupported image format.");
+  const binary = atob(match[1]);
+  if (binary.length > MAX_IMAGE_BYTES) throw new Error("A backup image exceeds the 1.5 MB limit.");
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], {type: "image/jpeg"});
+}
+
 function escapePreviewHtml(value) {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -223,6 +414,7 @@ function escapePreviewHtml(value) {
 function markdownInline(value) {
   let text = escapePreviewHtml(value);
   text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
+  text = text.replace(/!\[([^\]]*)\]\(pocket-image:([A-Za-z0-9_-]+)\)/g, '<img data-pocket-image="$2" alt="$1" loading="lazy">');
   text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/~~(.+?)~~/g, "<del>$1</del>");
   text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
@@ -251,7 +443,7 @@ function markdownToPreview(source) {
   closeList();
   return output.join("\n");
 }
-function updateDocumentPreview() {
+async function updateDocumentPreview() {
   const values = editorValues();
   if (!values.content.trim()) {
     setStatus("studio-status", "Write some content before opening a document preview.", "error");
@@ -260,16 +452,19 @@ function updateDocumentPreview() {
   $("studio-preview-title").textContent = values.title;
   $("studio-preview-content").innerHTML = markdownToPreview(values.content);
   $("studio-print-preview").hidden = false;
+  await hydratePreviewImages();
   $("studio-print-preview").scrollIntoView({behavior: "smooth", block: "start"});
   return true;
 }
-function printDocumentPdf() {
+async function printDocumentPdf() {
   if (!$("studio-print-preview").hidden) {
     const values = editorValues();
     if (!values.content.trim()) { setStatus("studio-status", "Write some content before exporting a PDF.", "error"); return; }
     $("studio-preview-title").textContent = values.title;
     $("studio-preview-content").innerHTML = markdownToPreview(values.content);
-  } else if (!updateDocumentPreview()) return;
+    await hydratePreviewImages();
+  } else if (!(await updateDocumentPreview())) return;
+  await Promise.all([...$("studio-preview-content").querySelectorAll("img")].map(image => image.decode?.().catch(() => {}) || Promise.resolve()));
   document.body.classList.add("printing");
   const cleanup = () => document.body.classList.remove("printing");
   window.addEventListener("afterprint", cleanup, {once: true});
@@ -452,7 +647,7 @@ function renderCalendar(){
 }
 function changeCalendarMonth(delta){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+delta,1);selectedCalendarDate="";renderCalendar();}
 
-function exportWorkspaceBackup() {
+async function exportWorkspaceBackup() {
   const current = editorValues();
   const backupDrafts = [...drafts];
   if (current.content.trim()) {
@@ -466,9 +661,20 @@ function exportWorkspaceBackup() {
     if (index >= 0) backupDrafts[index] = entry;
     else if (backupDrafts.length < MAX_DRAFTS) backupDrafts.unshift(entry);
   }
+  let images;
+  try {
+    images = await imageLibraryList();
+    images = await Promise.all(images.map(async record => ({
+      id: record.id, name: String(record.name || "Image").slice(0, 120),
+      createdAt: String(record.createdAt || ""), dataUrl: await imageBlobToDataUrl(record.blob)
+    })));
+  } catch (error) {
+    setStatus("studio-status", "Backup stopped: " + (error.message || "could not read image library."), "error");
+    return;
+  }
   const payload = {
-    schemaVersion: 1, exportedAt: new Date().toISOString(),
-    drafts: backupDrafts, planner, customTemplates
+    schemaVersion: 2, exportedAt: new Date().toISOString(),
+    drafts: backupDrafts, planner, customTemplates, images
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {type: "application/json;charset=utf-8"});
   const url = URL.createObjectURL(blob);
@@ -476,21 +682,21 @@ function exportWorkspaceBackup() {
   link.href = url; link.download = "pocket-creator-workspace-backup.json";
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setStatus("studio-status", "Workspace backup exported. Keep this file somewhere safe.", "success");
+  setStatus("studio-status", "Workspace and " + images.length + " image(s) exported. Keep this backup somewhere safe.", "success");
 }
 function importWorkspaceBackup(file) {
   if (!file) return;
-  if (file.size > 5 * 1024 * 1024) {
-    setStatus("studio-status", "Backup is larger than the 5 MB safety limit.", "error");
+  if (file.size > 15 * 1024 * 1024) {
+    setStatus("studio-status", "Backup is larger than the 15 MB safety limit.", "error");
     return;
   }
   const reader = new FileReader();
   reader.onerror = () => setStatus("studio-status", "Could not read the selected backup file.", "error");
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
       const data = JSON.parse(String(reader.result || ""));
       const validArray = (value, max) => Array.isArray(value) && value.length <= max;
-      if (!data || data.schemaVersion !== 1 ||
+      if (!data || ![1, 2].includes(data.schemaVersion) ||
           !validArray(data.drafts, MAX_DRAFTS) ||
           !validArray(data.planner, MAX_PLANNER_ITEMS) ||
           !validArray(data.customTemplates, MAX_CUSTOM_TEMPLATES)) {
@@ -515,20 +721,29 @@ function importWorkspaceBackup(file) {
           createdAt: cleanText(item.createdAt, 40), updatedAt: cleanText(item.updatedAt, 40)
         };
       });
+      const safeImages = data.schemaVersion === 2 ? (validArray(data.images, MAX_LIBRARY_IMAGES) ? data.images.map(item => {
+        if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.dataUrl !== "string") throw new Error("Invalid image backup entry.");
+        return {id: item.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100), name: cleanText(item.name, 120) || "Image", type: "image/jpeg", blob: imageDataUrlToBlob(item.dataUrl), createdAt: cleanText(item.createdAt, 40)};
+      }) : (() => { throw new Error("Invalid image backup list."); })()) : [];
+      const imageTotal = safeImages.reduce((total, item) => total + item.blob.size, 0);
+      if (imageTotal > 10 * 1024 * 1024) throw new Error("Combined restored images exceed the 10 MB limit.");
       const safeTemplates = data.customTemplates.map(item => {
         if (!item || typeof item !== "object" || typeof item.name !== "string" || typeof item.content !== "string") throw new Error("Invalid custom template.");
         return {id: cleanText(item.id, 100) || makeId(), name: cleanText(item.name, 60) || "Custom template", content: cleanText(item.content, 50000), updatedAt: cleanText(item.updatedAt, 40)};
       });
-      if (!window.confirm("Restore this backup and replace the current drafts, planner and custom templates on this device? Export a backup of current work first if you need to keep it.")) return;
+      if (!window.confirm("Restore this backup and replace the current drafts, planner, custom templates and image library on this device? Export a backup of current work first if you need to keep it.")) return;
+      const previousImages = await imageLibraryList();
       const previous = {
         drafts: localStorage.getItem(DRAFTS_KEY), planner: localStorage.getItem(PLANNER_KEY),
         templates: localStorage.getItem(CUSTOM_TEMPLATES_KEY)
       };
       try {
+        await imageLibraryReplace(safeImages);
         localStorage.setItem(DRAFTS_KEY, JSON.stringify(safeDrafts));
         localStorage.setItem(PLANNER_KEY, JSON.stringify(safePlanner));
         localStorage.setItem(CUSTOM_TEMPLATES_KEY, JSON.stringify(safeTemplates));
       } catch (storageError) {
+        await imageLibraryReplace(previousImages).catch(() => {});
         [[DRAFTS_KEY, previous.drafts], [PLANNER_KEY, previous.planner], [CUSTOM_TEMPLATES_KEY, previous.templates]]
           .forEach(([key, value]) => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
         throw storageError;
@@ -536,8 +751,8 @@ function importWorkspaceBackup(file) {
       drafts = safeDrafts; planner = safePlanner; customTemplates = safeTemplates; activeId = "";
       $("studio-title").value = ""; $("studio-category").value = "General";
       $("studio-folder").value = ""; $("studio-editor").value = "";
-      persistCurrent(); renderCustomTemplates(); updateMetrics(); renderDrafts(); renderPlanner(); renderCalendar();
-      setStatus("studio-status", "Backup restored on this device.", "success");
+      persistCurrent(); renderCustomTemplates(); updateMetrics(); renderDrafts(); renderPlanner(); renderCalendar(); await renderImageLibrary();
+      setStatus("studio-status", "Backup restored, including " + safeImages.length + " image(s).", "success");
     } catch (error) {
       setStatus("studio-status", "Backup not restored: " + (error.message || "invalid file"), "error");
     }
@@ -580,6 +795,12 @@ function initStandaloneWorkspace() {
   $("studio-new").addEventListener("click", newDocument);
   document.querySelectorAll("[data-format]").forEach(button=>button.addEventListener("click",()=>insertMarkdown(button.dataset.format)));
   $("calendar-prev").addEventListener("click",()=>changeCalendarMonth(-1));$("calendar-next").addEventListener("click",()=>changeCalendarMonth(1));
+  $("studio-image-add").addEventListener("click", () => $("studio-image-files").click());
+  $("studio-image-files").addEventListener("change", async event => {
+    await addImages(event.target.files);
+    event.target.value = "";
+  });
+  renderImageLibrary();
   $("studio-backup-export").addEventListener("click", exportWorkspaceBackup);
   $("studio-backup-import").addEventListener("click", () => $("studio-backup-file").click());
   $("studio-backup-file").addEventListener("change", event => {
