@@ -13,6 +13,7 @@ const MAX_LIBRARY_IMAGES = 40;
 const MAX_IMAGE_BYTES = 1500000;
 const MAX_LIBRARY_BYTES = 10 * 1024 * 1024;
 const IMAGE_DB_NAME = "pocket-creator-image-library";
+const LAST_BACKUP_KEY = "pocket-creator:last-workspace-backup:v1";
 const IMAGE_STORE_NAME = "images";
 let imageDbPromise = null;
 let previewImageUrls = [];
@@ -95,14 +96,74 @@ function saveDraft(options = {}) {
     localStorage.setItem(DRAFTS_KEY, JSON.stringify(next));
     drafts = next;
     activeId = entry.id;
-    persistCurrent();
+    const currentSaved = persistCurrent();
     renderDrafts();
-    setStatus("studio-status", options.quiet ? "Draft autosaved on this device." : "Draft saved on this device.", "success");
+    setStatus("studio-status", !currentSaved
+      ? "Draft saved, but the current editor snapshot could not be autosaved. Export a workspace backup before leaving."
+      : (options.quiet ? "Draft autosaved on this device." : "Draft saved on this device."),
+      currentSaved ? "success" : "error");
     return true;
   } catch (error) {
     setStatus("studio-status", "Could not save this draft. Export it as a text file to keep a copy.", "error");
     console.error("Pocket Creator draft save failed:", error);
     return false;
+  }
+}
+function formatStorageBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "Unknown";
+  if (bytes < 1024) return bytes + " B";
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024, unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return value.toFixed(value >= 10 ? 0 : 1) + " " + units[unit];
+}
+async function refreshStorageHealth() {
+  const node = $("studio-storage-health");
+  const backupNode = $("studio-last-backup");
+  if (backupNode) {
+    let lastBackup = "";
+    try { lastBackup = localStorage.getItem(LAST_BACKUP_KEY) || ""; } catch (error) {}
+    const date = lastBackup ? new Date(lastBackup) : null;
+    backupNode.textContent = "Last workspace backup: " + (date && !Number.isNaN(date.valueOf()) ? date.toLocaleString() : "Not recorded on this device");
+  }
+  if (!node) return;
+  const storage = navigator.storage;
+  if (!storage || typeof storage.estimate !== "function") {
+    node.textContent = "This browser does not expose storage quota details. Keep regular JSON workspace backups.";
+    return;
+  }
+  try {
+    const estimate = await storage.estimate();
+    const used = Number(estimate.usage), quota = Number(estimate.quota);
+    const ratio = quota > 0 && Number.isFinite(used) ? used / quota : 0;
+    let message = Number.isFinite(used) ? "Browser storage used: " + formatStorageBytes(used) : "Browser storage usage is unavailable.";
+    if (quota > 0) message += " of " + formatStorageBytes(quota) + ".";
+    else message += " Keep regular JSON workspace backups.";
+    if (ratio >= 0.8) message += " Storage is getting full; export a backup and remove unneeded data.";
+    if (typeof storage.persisted === "function") {
+      const persistent = await storage.persisted();
+      message += persistent ? " Persistent storage is enabled." : " Browser storage may be cleared under device storage pressure.";
+    }
+    node.textContent = message;
+  } catch (error) {
+    node.textContent = "Storage details could not be checked. Keep regular JSON workspace backups.";
+  }
+}
+async function requestPersistentWorkspaceStorage() {
+  const storage = navigator.storage;
+  const node = $("studio-storage-health");
+  if (!storage || typeof storage.persist !== "function") {
+    if (node) node.textContent = "This browser does not support persistent-storage requests. Export regular JSON backups.";
+    return;
+  }
+  try {
+    const granted = await storage.persist();
+    if (node) node.textContent = granted
+      ? "The browser granted persistent storage. Continue keeping external workspace backups."
+      : "The browser did not grant persistent storage. Your workspace still uses browser-managed local storage; export regular backups.";
+    await refreshStorageHealth();
+  } catch (error) {
+    if (node) node.textContent = "The browser could not change storage protection. Export regular JSON backups.";
   }
 }
 function renderWorkspaceDashboard() {
@@ -759,6 +820,8 @@ async function exportWorkspaceBackup() {
   link.href = url; link.download = "pocket-creator-workspace-backup.json";
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try { localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString()); } catch (error) {}
+  await refreshStorageHealth();
   setStatus("studio-status", "Workspace and " + images.length + " image(s) exported. Keep this backup somewhere safe.", "success");
 }
 function importWorkspaceBackup(file) {
@@ -881,6 +944,9 @@ function initStandaloneWorkspace() {
   });
   renderImageLibrary();
   $("studio-backup-export").addEventListener("click", exportWorkspaceBackup);
+  $("studio-storage-check").addEventListener("click", refreshStorageHealth);
+  $("studio-storage-protect").addEventListener("click", requestPersistentWorkspaceStorage);
+  refreshStorageHealth();
   $("studio-backup-import").addEventListener("click", () => $("studio-backup-file").click());
   $("studio-backup-file").addEventListener("change", event => {
     importWorkspaceBackup(event.target.files?.[0]);
