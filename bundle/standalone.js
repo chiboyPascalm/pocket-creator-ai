@@ -216,6 +216,68 @@ function newDocument() {
   setStatus("studio-status", "New blank document ready.", "success");
   $("studio-title").focus();
 }
+function escapePreviewHtml(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function markdownInline(value) {
+  let text = escapePreviewHtml(value);
+  text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
+  text = text.replace(/**(.+?)**/g, "<strong>$1</strong>");
+  text = text.replace(/~~(.+?)~~/g, "<del>$1</del>");
+  text = text.replace(/(^|[^*])*([^*\n]+)*/g, "$1<em>$2</em>");
+  return text;
+}
+function markdownToPreview(source) {
+  const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+  const output = [];
+  let listType = "";
+  const closeList = () => { if (listType) { output.push(listType === "ul" ? "</ul>" : "</ol>"); listType = ""; } };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) { closeList(); continue; }
+    const heading = /^(#{1,3})\s+(.+)$/.exec(trimmed);
+    const bullet = /^[-*+]\s+(.+)$/.exec(trimmed);
+    const numbered = /^\d+[.)]\s+(.+)$/.exec(trimmed);
+    if (heading) { closeList(); const level = heading[1].length; output.push("<h" + level + ">" + markdownInline(heading[2]) + "</h" + level + ">"); }
+    else if (/^(---+|___+|\*\*\*+)$/.test(trimmed)) { closeList(); output.push("<hr>"); }
+    else if (bullet || numbered) {
+      const wanted = bullet ? "ul" : "ol";
+      if (listType !== wanted) { closeList(); listType = wanted; output.push(wanted === "ul" ? "<ul>" : "<ol>"); }
+      output.push("<li>" + markdownInline((bullet || numbered)[1]) + "</li>");
+    } else if (trimmed.startsWith(">")) { closeList(); output.push("<blockquote><p>" + markdownInline(trimmed.replace(/^>\s?/, "")) + "</p></blockquote>"); }
+    else { closeList(); output.push("<p>" + markdownInline(trimmed) + "</p>"); }
+  }
+  closeList();
+  return output.join("\n");
+}
+function updateDocumentPreview() {
+  const values = editorValues();
+  if (!values.content.trim()) {
+    setStatus("studio-status", "Write some content before opening a document preview.", "error");
+    return false;
+  }
+  $("studio-preview-title").textContent = values.title;
+  $("studio-preview-content").innerHTML = markdownToPreview(values.content);
+  $("studio-print-preview").hidden = false;
+  $("studio-print-preview").scrollIntoView({behavior: "smooth", block: "start"});
+  return true;
+}
+function printDocumentPdf() {
+  if (!$("studio-print-preview").hidden) {
+    const values = editorValues();
+    if (!values.content.trim()) { setStatus("studio-status", "Write some content before exporting a PDF.", "error"); return; }
+    $("studio-preview-title").textContent = values.title;
+    $("studio-preview-content").innerHTML = markdownToPreview(values.content);
+  } else if (!updateDocumentPreview()) return;
+  document.body.classList.add("printing");
+  const cleanup = () => document.body.classList.remove("printing");
+  window.addEventListener("afterprint", cleanup, {once: true});
+  window.print();
+  setTimeout(cleanup, 1500);
+  setStatus("studio-status", "Print dialog opened. Choose Save as PDF to create a PDF file.", "success");
+}
+
 function exportText() {
   const values = editorValues();
   if (!values.content.trim()) {
@@ -528,6 +590,9 @@ function initStandaloneWorkspace() {
     resetPlannerForm();
     setStatus("planner-status-message", "Planner edit cancelled.", "success");
   });
+  $("studio-preview").addEventListener("click", updateDocumentPreview);
+  $("studio-preview-close").addEventListener("click", () => { $("studio-print-preview").hidden = true; });
+  $("studio-print-pdf").addEventListener("click", printDocumentPdf);
   $("studio-save").addEventListener("click", () => saveDraft());
   $("studio-export").addEventListener("click", exportText);
   $("studio-clean").addEventListener("click", () => {
