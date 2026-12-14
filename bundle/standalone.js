@@ -11,10 +11,12 @@ const MAX_DRAFTS = 100;
 const MAX_PLANNER_ITEMS = 100;
 const MAX_LIBRARY_IMAGES = 40;
 const MAX_IMAGE_BYTES = 1500000;
+const MAX_LIBRARY_BYTES = 10 * 1024 * 1024;
 const IMAGE_DB_NAME = "pocket-creator-image-library";
 const IMAGE_STORE_NAME = "images";
 let imageDbPromise = null;
 let previewImageUrls = [];
+let galleryImageUrls = [];
 
 const templates = {
   social: "Opening hook:\n\nMain message:\n\nUseful detail or example:\n\nCall to action:\n\nHashtags:",
@@ -307,10 +309,13 @@ async function addImages(files) {
       return;
     }
     let added = 0;
+    let usedBytes = existing.reduce((total, record) => total + (record.blob?.size || 0), 0);
     for (const file of selected) {
       try {
         const blob = await imageFileToBlob(file);
+        if (usedBytes + blob.size > MAX_LIBRARY_BYTES) throw new Error("The image library has a 10 MB storage limit. Remove an image before adding more.");
         await imageLibraryPut({id: makeId().replace(/[^A-Za-z0-9_-]/g, ""), name: String(file.name || "image").slice(0, 120), type: "image/jpeg", blob, createdAt: new Date().toISOString()});
+        usedBytes += blob.size;
         added++;
       } catch (error) {
         setStatus("studio-image-status", (file.name || "Image") + ": " + error.message, "error");
@@ -338,8 +343,8 @@ function insertImageIntoDocument(id, name) {
 }
 async function renderImageLibrary() {
   const root = $("studio-image-gallery");
-  previewImageUrls.forEach(url => URL.revokeObjectURL(url));
-  previewImageUrls = [];
+  galleryImageUrls.forEach(url => URL.revokeObjectURL(url));
+  galleryImageUrls = [];
   root.replaceChildren();
   try {
     const images = await imageLibraryList();
@@ -351,7 +356,7 @@ async function renderImageLibrary() {
     images.forEach(record => {
       const card = document.createElement("div"); card.className = "studio-image-card";
       const image = document.createElement("img"); image.alt = record.name || "Saved image";
-      const url = URL.createObjectURL(record.blob); previewImageUrls.push(url); image.src = url;
+      const url = URL.createObjectURL(record.blob); galleryImageUrls.push(url); image.src = url;
       const name = document.createElement("div"); name.className = "studio-image-name"; name.textContent = record.name || "Image";
       const insert = document.createElement("button"); insert.type = "button"; insert.className = "secondary"; insert.textContent = "Insert";
       insert.addEventListener("click", () => insertImageIntoDocument(record.id, record.name));
@@ -369,6 +374,10 @@ async function renderImageLibrary() {
     empty.textContent = error.message || "Image library is unavailable in this browser.";
     root.append(empty);
   }
+}
+function clearPreviewImageUrls() {
+  previewImageUrls.forEach(url => URL.revokeObjectURL(url));
+  previewImageUrls = [];
 }
 async function hydratePreviewImages() {
   const nodes = $("studio-preview-content").querySelectorAll("img[data-pocket-image]");
@@ -414,7 +423,7 @@ function escapePreviewHtml(value) {
 function markdownInline(value) {
   let text = escapePreviewHtml(value);
   text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
-  text = text.replace(/!\[([^\]]*)\]\(pocket-image:([A-Za-z0-9_-]+)\)/g, '<img data-pocket-image="$2" alt="$1" loading="lazy">');
+  text = text.replace(/!\[([^\]]*)\]\(pocket-image:([A-Za-z0-9_-]+)\)/g, '<img data-pocket-image="$2" alt="$1" loading="eager">');
   text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/~~(.+?)~~/g, "<del>$1</del>");
   text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
@@ -450,6 +459,7 @@ async function updateDocumentPreview() {
     return false;
   }
   $("studio-preview-title").textContent = values.title;
+  clearPreviewImageUrls();
   $("studio-preview-content").innerHTML = markdownToPreview(values.content);
   $("studio-print-preview").hidden = false;
   await hydratePreviewImages();
@@ -461,6 +471,7 @@ async function printDocumentPdf() {
     const values = editorValues();
     if (!values.content.trim()) { setStatus("studio-status", "Write some content before exporting a PDF.", "error"); return; }
     $("studio-preview-title").textContent = values.title;
+    clearPreviewImageUrls();
     $("studio-preview-content").innerHTML = markdownToPreview(values.content);
     await hydratePreviewImages();
   } else if (!(await updateDocumentPreview())) return;
@@ -672,6 +683,11 @@ async function exportWorkspaceBackup() {
     setStatus("studio-status", "Backup stopped: " + (error.message || "could not read image library."), "error");
     return;
   }
+  const imageBytes = images.reduce((total, item) => total + (item.dataUrl.length * 3 / 4), 0);
+  if (imageBytes > MAX_LIBRARY_BYTES) {
+    setStatus("studio-status", "Backup stopped: the image library exceeds the 10 MB backup limit.", "error");
+    return;
+  }
   const payload = {
     schemaVersion: 2, exportedAt: new Date().toISOString(),
     drafts: backupDrafts, planner, customTemplates, images
@@ -686,8 +702,8 @@ async function exportWorkspaceBackup() {
 }
 function importWorkspaceBackup(file) {
   if (!file) return;
-  if (file.size > 15 * 1024 * 1024) {
-    setStatus("studio-status", "Backup is larger than the 15 MB safety limit.", "error");
+  if (file.size > 30 * 1024 * 1024) {
+    setStatus("studio-status", "Backup is larger than the 30 MB safety limit.", "error");
     return;
   }
   const reader = new FileReader();
@@ -726,7 +742,7 @@ function importWorkspaceBackup(file) {
         return {id: item.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100), name: cleanText(item.name, 120) || "Image", type: "image/jpeg", blob: imageDataUrlToBlob(item.dataUrl), createdAt: cleanText(item.createdAt, 40)};
       }) : (() => { throw new Error("Invalid image backup list."); })()) : [];
       const imageTotal = safeImages.reduce((total, item) => total + item.blob.size, 0);
-      if (imageTotal > 10 * 1024 * 1024) throw new Error("Combined restored images exceed the 10 MB limit.");
+      if (imageTotal > MAX_LIBRARY_BYTES) throw new Error("Combined restored images exceed the 10 MB limit.");
       const safeTemplates = data.customTemplates.map(item => {
         if (!item || typeof item !== "object" || typeof item.name !== "string" || typeof item.content !== "string") throw new Error("Invalid custom template.");
         return {id: cleanText(item.id, 100) || makeId(), name: cleanText(item.name, 60) || "Custom template", content: cleanText(item.content, 50000), updatedAt: cleanText(item.updatedAt, 40)};
