@@ -47,9 +47,12 @@ Run the Executa unit tests:
 
     python executas/creator-ai/test_promo_factual_guard.py
 
-Run app contract tests:
+Run app contract and package-layout tests:
 
     python tests/test_app_contract.py
+    python tests/test_package_layout.py
+
+The package-layout test verifies the static app entry, local bundled assets, and bundled Executa path/version/tool identity. It does not replace Anna's own validator.
 
 Validate the Anna app package:
 
