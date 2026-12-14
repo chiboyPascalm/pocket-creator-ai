@@ -56,7 +56,7 @@ class PackageLayoutTests(unittest.TestCase):
 
 def manifest_tool_id():
     ids = (ROOT / "bundle/anna-tool-ids.js").read_text(encoding="utf-8")
-    match = re.search(r'"creator-ai"\\s*:\\s*"([^"]+)"', ids)
+    match = re.search(r'"creator-ai"\s*:\s*"([^"]+)"', ids)
     if not match:
         raise AssertionError("Creator AI tool ID mapping is missing")
     return match.group(1)
