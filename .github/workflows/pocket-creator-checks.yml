@@ -1,0 +1,47 @@
+name: Pocket Creator AI checks
+
+on:
+  push:
+    branches:
+      - main
+      - redesign/**
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Anna App CLI
+        run: npm install --global @anna-ai/cli@0.1.74
+      - name: Validate Anna app package
+        run: anna-app validate
+      - name: Strictly validate Anna app package
+        run: anna-app validate --strict
+      - name: Validate JSON manifests
+        run: |
+          python -m json.tool app.json > /dev/null
+          python -m json.tool manifest.json > /dev/null
+          python -m json.tool executas/creator-ai/executa.json > /dev/null
+      - name: Check standalone JavaScript syntax
+        run: node --check bundle/standalone.js
+      - name: Run app contract tests
+        run: python tests/test_app_contract.py
+      - name: Validate Anna package layout
+        run: python tests/test_package_layout.py
+      - name: Run Executa regression tests
+        run: python executas/creator-ai/test_promo_factual_guard.py
