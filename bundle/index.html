@@ -128,6 +128,29 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
 .save-toast.is-error { background: #b91c1c; }
 .save-toast.is-warning { background: #92400e; }
 
+
+.studio-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.studio-nav a{display:inline-block;padding:8px 11px;border:1px solid var(--line);border-radius:999px;color:var(--text);text-decoration:none;font-size:12px;font-weight:700}
+.studio-nav a:focus-visible,.studio-nav a:hover{outline:2px solid var(--purple);outline-offset:2px;background:#30245e}
+.standalone-card{scroll-margin-top:12px}
+.standalone-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.standalone-toolbar button{flex:1;min-width:115px}
+.studio-metrics{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 12px;color:var(--muted);font-size:12px}
+.studio-metrics strong{color:var(--text);font-variant-numeric:tabular-nums}
+.studio-list{display:grid;gap:8px;margin-top:12px}
+.studio-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#11142a}
+.studio-item-main{min-width:0;flex:1}
+.studio-item-title{font-weight:750;overflow-wrap:anywhere}
+.studio-item-meta{font-size:11px;color:var(--muted)}
+.studio-item-actions{display:flex;flex-wrap:wrap;gap:6px}
+.studio-item-actions button{padding:7px 9px;font-size:12px}
+.studio-empty{padding:12px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:13px}
+.studio-status{min-height:20px;color:var(--muted);font-size:12px;margin-top:9px}
+.studio-status[data-state="error"]{color:#fca5a5}
+.studio-status[data-state="success"]{color:#86efac}
+.planner-item{align-items:flex-start}
+.planner-date{font-size:11px;color:#c4b5fd;font-weight:700}
+@media(max-width:480px){.studio-item{align-items:flex-start;flex-direction:column}.studio-item-actions{width:100%}.studio-item-actions button{flex:1}}
 </style>
 </head>
 <body>
@@ -144,6 +167,50 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
 <div class="chips"><span class="chip">Video scripts</span><span class="chip">Stories</span><span class="chip">Social posts</span><span class="chip">Product promotions</span><span class="chip">Captions</span></div>
 </section>
 
+<nav class="studio-nav" aria-label="Studio sections">
+<a href="#standalone-workspace">Offline workspace</a>
+<a href="#content-planner">Content planner</a>
+<a href="#ai-creation">AI creation</a>
+<a href="#brand-profile-card">Brand profiles</a>
+</nav>
+
+<section class="card standalone-card" id="standalone-workspace">
+  <div class="kicker">Works without AI</div>
+  <h3>Writing workspace</h3>
+  <p class="hint">Write, edit, save and export content directly on this device. These tools work even when Anna or an AI model is unavailable.</p>
+  <div class="field"><label for="studio-title">Document title</label><input id="studio-title" maxlength="120" placeholder="Give your draft a title"></div>
+  <div class="grid">
+    <div class="field"><label for="studio-template">Start from a reusable template</label><select id="studio-template"><option value="">Choose a template</option><option value="social">Social media post</option><option value="caption">Short caption</option><option value="video">Video script outline</option><option value="product">Product description</option><option value="announcement">Announcement</option><option value="story">Story outline</option></select></div>
+    <div class="field"><label for="studio-category">Content category</label><select id="studio-category"><option>General</option><option>Social media</option><option>Marketing</option><option>Video</option><option>Storytelling</option><option>Business</option><option>Personal</option></select></div>
+  </div>
+  <div class="field"><label for="studio-editor">Your content</label><textarea id="studio-editor" class="editor" maxlength="50000" placeholder="Start writing here. Your work is saved locally as you type."></textarea></div>
+  <div class="studio-metrics" aria-live="polite"><span><strong id="studio-word-count">0</strong> words</span><span><strong id="studio-char-count">0</strong> characters</span><span><strong id="studio-read-time">0</strong> min read</span></div>
+  <div class="standalone-toolbar">
+    <button type="button" class="secondary" id="studio-new">New document</button>
+    <button type="button" class="secondary" id="studio-save">Save draft</button>
+    <button type="button" class="secondary" id="studio-export">Export .txt</button>
+    <button type="button" class="secondary" id="studio-clean">Clean spacing</button>
+    <button type="button" class="secondary draft-delete" id="studio-delete">Delete draft</button>
+  </div>
+  <div id="studio-status" class="studio-status" role="status" aria-live="polite">Ready. Your writing workspace is available offline.</div>
+  <h3 style="margin-top:20px">Saved workspace drafts</h3>
+  <div id="studio-drafts" class="studio-list"><div class="studio-empty">Your standalone drafts will appear here.</div></div>
+</section>
+<section class="card standalone-card" id="content-planner">
+  <div class="kicker">Plan independently</div>
+  <h3>Content planner</h3>
+  <p class="hint">Create a simple local publishing schedule. Add ideas, assign dates and track each item without connecting an account.</p>
+  <div class="field"><label for="planner-title">Content idea or task</label><input id="planner-title" maxlength="160" placeholder="e.g. Publish Friday product spotlight"></div>
+  <div class="grid">
+    <div class="field"><label for="planner-date">Planned date</label><input id="planner-date" type="date"></div>
+    <div class="field"><label for="planner-status">Status</label><select id="planner-status"><option value="idea">Idea</option><option value="drafting">Drafting</option><option value="ready">Ready to publish</option><option value="published">Published</option></select></div>
+  </div>
+  <button type="button" class="secondary" id="planner-add">Add to planner</button>
+  <div id="planner-status-message" class="studio-status" role="status" aria-live="polite">Planner items are stored locally on this device.</div>
+  <div id="planner-items" class="studio-list"><div class="studio-empty">No planned content yet.</div></div>
+</section>
+
+<section class="card" id="ai-creation"><span class="hint">AI-assisted creation</span></section>
 <section class="card" id="brand-profile-card">
 <h3>Brand profiles</h3>
 <p class="hint">Save reusable business details and brand voice. Only details you enter are used as factual context.</p>
@@ -290,5 +357,6 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
 </main>
 <script src="./anna-tool-ids.js"></script>
 <script type="module" src="./app.js"></script>
+<script type="module" src="./standalone.js"></script>
 </body>
 </html>
