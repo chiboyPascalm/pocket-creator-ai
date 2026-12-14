@@ -178,7 +178,7 @@ class AppContractTests(unittest.TestCase):
             self.assertIn('id="' + element_id + '"', HTML)
         for marker in ("async function refreshStorageHealth(",
                        "async function requestPersistentWorkspaceStorage(",
-                       "navigator.storage.estimate()", "navigator.storage.persist()",
+                       "storage.estimate()", "storage.persist()",
                        "LAST_BACKUP_KEY", "Browser storage may be cleared",
                        "Last workspace backup:"):
             self.assertIn(marker, standalone)
