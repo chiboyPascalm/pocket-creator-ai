@@ -62,7 +62,7 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Cloud Agent", checklist)
 
     def test_app_version_and_required_executa_version_incremented(self):
-        self.assertEqual(APP_META["version"], "0.8.0")
+        self.assertEqual(APP_META["version"], "0.9.0")
         self.assertEqual(APP_MANIFEST["required_executas"][0]["min_version"], "0.1.12")
 
     def test_create_another_version_reuses_active_draft_settings(self):
@@ -170,6 +170,20 @@ class AppContractTests(unittest.TestCase):
             self.assertIn(marker, standalone)
         self.assertIn("30 * 1024 * 1024", standalone)
         self.assertIn("window.confirm(", standalone)
+
+    def test_workspace_storage_protection_and_backup_status(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-storage-health", "studio-last-backup",
+                           "studio-storage-check", "studio-storage-protect"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("async function refreshStorageHealth(",
+                       "async function requestPersistentWorkspaceStorage(",
+                       "navigator.storage.estimate()", "navigator.storage.persist()",
+                       "LAST_BACKUP_KEY", "Browser storage may be cleared",
+                       "Last workspace backup:"):
+            self.assertIn(marker, standalone)
+        self.assertIn("localStorage.setItem(LAST_BACKUP_KEY", standalone)
+        self.assertIn("currentSaved ? \"success\" : \"error\"", standalone)
 
     def test_standalone_workspace_has_search_folders_templates_and_calendar(self):
         standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
