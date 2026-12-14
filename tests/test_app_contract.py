@@ -62,7 +62,7 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Cloud Agent", checklist)
 
     def test_app_version_and_required_executa_version_incremented(self):
-        self.assertEqual(APP_META["version"], "0.7.0")
+        self.assertEqual(APP_META["version"], "0.8.0")
         self.assertEqual(APP_MANIFEST["required_executas"][0]["min_version"], "0.1.12")
 
     def test_create_another_version_reuses_active_draft_settings(self):
@@ -132,6 +132,19 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("30 * 1024 * 1024", standalone)
         self.assertIn("MAX_LIBRARY_BYTES = 10 * 1024 * 1024", standalone)
         self.assertIn("accept=\"image/jpeg,image/png,image/webp\"", HTML)
+
+    def test_workspace_dashboard_image_management_and_self_contained_html_export(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-dashboard", "dashboard-draft-count", "dashboard-project-count",
+                           "dashboard-planner-count", "dashboard-ready-count", "dashboard-recent-drafts",
+                           "dashboard-progress", "studio-export-html"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function renderWorkspaceDashboard(", "function exportDocumentHtml(",
+                       'textContent = "Replace"', 'textContent = "Rename"',
+                       "Existing document references still work", "Self-contained HTML exported"):
+            self.assertIn(marker, standalone)
+        self.assertIn("node.src=await imageBlobToDataUrl(record.blob)", standalone)
+        self.assertIn("renderWorkspaceDashboard();", standalone)
 
     def test_standalone_markdown_preview_and_print_pdf(self):
         standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
