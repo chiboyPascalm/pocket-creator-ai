@@ -52,12 +52,15 @@ Run app contract and package-layout tests:
     python tests/test_app_contract.py
     python tests/test_package_layout.py
 
-The package-layout test verifies the static app entry, local bundled assets, and bundled Executa path/version/tool identity. It does not replace Anna's own validator.
+The package-layout test is an additional structural smoke test for the static app entry, local bundled assets, and bundled Executa path/version/tool identity. It does not replace Anna's validator.
 
-Validate the Anna app package:
+Install the Anna App CLI for local validation:
 
+    npm install --global @anna-ai/cli@0.1.74
     anna-app validate
     anna-app validate --strict
+
+GitHub Actions installs the same pinned CLI version and runs both Anna validation commands alongside the app contract, package-layout, JavaScript syntax, JSON manifest, and Executa regression checks. A passing CI run does not replace hands-on browser/device testing or a real Anna-hosted invocation test.
 
 ## Local development
 
