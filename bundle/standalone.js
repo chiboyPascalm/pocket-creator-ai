@@ -2,6 +2,11 @@ const $ = id => document.getElementById(id);
 const DRAFTS_KEY = "pocket-creator:standalone-drafts:v1";
 const CURRENT_KEY = "pocket-creator:standalone-current:v1";
 const PLANNER_KEY = "pocket-creator:planner:v1";
+const CUSTOM_TEMPLATES_KEY = "pocket-creator:custom-templates:v1";
+const MAX_CUSTOM_TEMPLATES = 30;
+let customTemplates = readArray(CUSTOM_TEMPLATES_KEY, MAX_CUSTOM_TEMPLATES);
+let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let selectedCalendarDate = "";
 const MAX_DRAFTS = 100;
 const MAX_PLANNER_ITEMS = 100;
 const templates = {
@@ -40,6 +45,7 @@ function editorValues() {
   return {
     title: $("studio-title").value.trim().slice(0, 120) || "Untitled document",
     category: $("studio-category").value,
+    folder: $("studio-folder").value.trim().slice(0, 60),
     content: $("studio-editor").value.slice(0, 50000)
   };
 }
@@ -71,7 +77,7 @@ function saveDraft(options = {}) {
   const now = new Date().toISOString();
   const existing = drafts.find(item => item.id === activeId);
   const entry = {
-    id: existing?.id || makeId(), title: values.title, category: values.category,
+    id: existing?.id || makeId(), title: values.title, category: values.category, folder: values.folder,
     content: values.content, createdAt: existing?.createdAt || now, updatedAt: now
   };
   const next = [entry, ...drafts.filter(item => item.id !== entry.id)]
@@ -100,7 +106,14 @@ function renderDrafts() {
     root.append(empty);
     return;
   }
-  drafts.forEach(item => {
+  const search = $("studio-search").value.trim().toLocaleLowerCase();
+  const folderFilter = $("studio-folder-filter").value;
+  const visibleDrafts = drafts.filter(item => {
+    const haystack = [item.title, item.content, item.category, item.folder].join(" ").toLocaleLowerCase();
+    return (!search || haystack.includes(search)) && (!folderFilter || (item.folder || "") === folderFilter);
+  });
+  if (!visibleDrafts.length) { const empty=document.createElement("div"); empty.className="studio-empty"; empty.textContent=drafts.length?"No drafts match this search or folder.":"Your standalone drafts will appear here."; root.append(empty); renderFolderFilter(); return; }
+  visibleDrafts.forEach(item => {
     const row = document.createElement("div");
     row.className = "studio-item";
     const main = document.createElement("div");
@@ -111,7 +124,7 @@ function renderDrafts() {
     const meta = document.createElement("div");
     meta.className = "studio-item-meta";
     const date = item.updatedAt ? new Date(item.updatedAt) : null;
-    meta.textContent = (item.category || "General") + " · " + (date && !Number.isNaN(date.valueOf()) ? date.toLocaleString() : "Saved locally");
+    meta.textContent = (item.category || "General") + (item.folder ? " · " + item.folder : "") + " · " + (date && !Number.isNaN(date.valueOf()) ? date.toLocaleString() : "Saved locally");
     main.append(title, meta);
     const actions = document.createElement("div");
     actions.className = "studio-item-actions";
@@ -125,6 +138,13 @@ function renderDrafts() {
     row.append(main, actions);
     root.append(row);
   });
+  renderFolderFilter();
+}
+function renderFolderFilter() {
+ const select=$("studio-folder-filter"), current=select.value;
+ const folders=[...new Set(drafts.map(item=>(item.folder||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+ select.replaceChildren(new Option("All folders","")); folders.forEach(folder=>select.add(new Option(folder,folder)));
+ select.value=folders.includes(current)?current:"";
 }
 function openDraft(id) {
   const item = drafts.find(draft => draft.id === id);
@@ -132,6 +152,7 @@ function openDraft(id) {
   activeId = item.id;
   $("studio-title").value = item.title || "";
   $("studio-category").value = item.category || "General";
+  $("studio-folder").value = item.folder || "";
   $("studio-editor").value = item.content || "";
   updateMetrics();
   persistCurrent();
@@ -147,6 +168,7 @@ function deleteDraft(id) {
       activeId = "";
       $("studio-title").value = "";
       $("studio-category").value = "General";
+      $("studio-folder").value = "";
       $("studio-editor").value = "";
       updateMetrics();
       persistCurrent();
@@ -162,6 +184,7 @@ function newDocument() {
   activeId = "";
   $("studio-title").value = "";
   $("studio-category").value = "General";
+  $("studio-folder").value = "";
   $("studio-editor").value = "";
   $("studio-template").value = "";
   updateMetrics();
@@ -225,7 +248,7 @@ function persistPlanner(next) {
   try {
     localStorage.setItem(PLANNER_KEY, JSON.stringify(next));
     planner = next;
-    renderPlanner();
+    renderPlanner(); renderCalendar();
     return true;
   } catch (error) {
     setStatus("planner-status-message", "Could not save planner data locally.", "error");
@@ -259,6 +282,59 @@ function deletePlannerItem(id) {
   persistPlanner(planner.filter(item => item.id !== id));
   setStatus("planner-status-message", "Planner item deleted.", "success");
 }
+
+function insertMarkdown(format) {
+ const editor=$("studio-editor"), start=editor.selectionStart, end=editor.selectionEnd;
+ const selected=editor.value.slice(start,end), lineStart=editor.value.lastIndexOf("\n",start-1)+1;
+ const rawEnd=editor.value.indexOf("\n",end), lineEnd=rawEnd<0?editor.value.length:rawEnd;
+ const line=editor.value.slice(lineStart,lineEnd); let before="",after="",replacement=selected;
+ if(format==="bold"){before="**";after="**";replacement||="bold text";}
+ else if(format==="italic"){before="*";after="*";replacement||="italic text";}
+ else if(format==="heading"){replacement=line.startsWith("## ")?line.slice(3):"## "+line;}
+ else if(format==="bullet"){replacement=line.split("\n").map(x=>x.startsWith("- ")?x:"- "+x).join("\n");}
+ else if(format==="number"){replacement=line.split("\n").map((x,i)=>/^\d+\. /.test(x)?x:(i+1)+". "+x).join("\n");}
+ else if(format==="quote"){replacement=line.split("\n").map(x=>x.startsWith("> ")?x:"> "+x).join("\n");}
+ else if(format==="divider"){replacement="\n---\n";}
+ const block=["heading","bullet","number","quote"].includes(format);
+ editor.setRangeText(before+replacement+after,block?lineStart:start,block?lineEnd:end,"select");
+ editor.focus();updateMetrics();persistCurrent();
+}
+function saveCustomTemplate(){
+ const name=$("custom-template-name").value.trim(),content=$("studio-editor").value.trim();
+ if(!name||!content){setStatus("studio-status","Enter a template name and write some content first.","error");return;}
+ const next=[{id:makeId(),name:name.slice(0,60),content:content.slice(0,50000),updatedAt:new Date().toISOString()},...customTemplates.filter(x=>x.name.toLowerCase()!==name.toLowerCase())].slice(0,MAX_CUSTOM_TEMPLATES);
+ try{localStorage.setItem(CUSTOM_TEMPLATES_KEY,JSON.stringify(next));customTemplates=next;renderCustomTemplates();$("custom-template-name").value="";setStatus("studio-status","Custom template saved on this device.","success");}
+ catch(error){setStatus("studio-status","Could not save this custom template locally.","error");}
+}
+function renderCustomTemplates(){
+ const select=$("studio-template");
+ [...select.options].filter(option=>option.dataset.custom==="true").forEach(option=>option.remove());
+ if(customTemplates.length){const group=document.createElement("optgroup");group.label="Your custom templates";customTemplates.forEach(item=>{const option=new Option(item.name,"custom:"+item.id);option.dataset.custom="true";group.append(option);});select.append(group);}
+}
+function useCustomTemplate(id){
+ const item=customTemplates.find(x=>x.id===id);if(!item)return;
+ if($("studio-editor").value.trim()&&!window.confirm("Replace the current editor content with this template? Save your current draft first if needed."))return;
+ $("studio-editor").value=item.content;$("studio-title").value=item.name+" draft";activeId="";updateMetrics();persistCurrent();setStatus("studio-status","Custom template inserted.","success");
+}
+function renderCalendar(){
+ const root=$("studio-calendar");if(!root)return;root.replaceChildren();
+ const year=calendarMonth.getFullYear(),month=calendarMonth.getMonth();
+ $("calendar-month-label").textContent=calendarMonth.toLocaleDateString(undefined,{month:"long",year:"numeric"});
+ ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].forEach(day=>{const cell=document.createElement("div");cell.className="studio-calendar-weekday";cell.textContent=day;cell.setAttribute("role","columnheader");root.append(cell);});
+ const first=new Date(year,month,1).getDay(),count=new Date(year,month+1,0).getDate(),total=Math.ceil((first+count)/7)*7,today=new Date();
+ const todayKey=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+ for(let i=0;i<total;i++){
+  const date=new Date(year,month,1-first+i),key=[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+  const items=planner.filter(item=>item.date===key),button=document.createElement("button");button.type="button";button.className="studio-calendar-day";
+  if(date.getMonth()!==month)button.classList.add("is-outside");if(key===todayKey)button.classList.add("is-today");if(key===selectedCalendarDate)button.classList.add("is-selected");if(items.length)button.classList.add("has-items");
+  button.textContent=String(date.getDate());button.setAttribute("role","gridcell");
+  button.setAttribute("aria-label",date.toLocaleDateString(undefined,{dateStyle:"full"})+(items.length?", "+items.length+" planned item(s)":""));
+  button.addEventListener("click",()=>{selectedCalendarDate=key;$("planner-date").value=key;renderCalendar();$("planner-title").focus();setStatus("planner-status-message","Selected "+date.toLocaleDateString()+". Add a content idea for this date.","success");});
+  root.append(button);
+ }
+}
+function changeCalendarMonth(delta){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+delta,1);selectedCalendarDate="";renderCalendar();}
+
 function initStandaloneWorkspace() {
   $("studio-editor").addEventListener("input", () => {
     updateMetrics(); persistCurrent(); clearTimeout(saveTimer);
@@ -269,6 +345,10 @@ function initStandaloneWorkspace() {
     saveTimer = setTimeout(() => { if (activeId) saveDraft({quiet: true}); }, 700);
   });
   $("studio-category").addEventListener("change", persistCurrent);
+  $("studio-folder").addEventListener("input",()=>{persistCurrent();clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(activeId)saveDraft({quiet:true});},700);});
+  $("studio-search").addEventListener("input",renderDrafts);$("studio-folder-filter").addEventListener("change",renderDrafts);
+  $("save-custom-template").addEventListener("click",saveCustomTemplate);
+  $("studio-template").addEventListener("change",event=>{if(event.target.value.startsWith("custom:")){useCustomTemplate(event.target.value.slice(7));event.target.value="";return;}
   $("studio-template").addEventListener("change", event => {
     const template = templates[event.target.value];
     if (!template) return;
@@ -283,6 +363,8 @@ function initStandaloneWorkspace() {
     setStatus("studio-status", "Template inserted. Edit it and save your draft.", "success");
   });
   $("studio-new").addEventListener("click", newDocument);
+  document.querySelectorAll("[data-format]").forEach(button=>button.addEventListener("click",()=>insertMarkdown(button.dataset.format)));
+  $("calendar-prev").addEventListener("click",()=>changeCalendarMonth(-1));$("calendar-next").addEventListener("click",()=>changeCalendarMonth(1));
   $("studio-save").addEventListener("click", () => saveDraft());
   $("studio-export").addEventListener("click", exportText);
   $("studio-clean").addEventListener("click", () => {
@@ -307,13 +389,14 @@ function initStandaloneWorkspace() {
     if (current && typeof current === "object") {
       $("studio-title").value = current.title || "";
       $("studio-category").value = current.category || "General";
+      $("studio-folder").value = current.folder || "";
       $("studio-editor").value = typeof current.content === "string" ? current.content : "";
       activeId = typeof current.activeId === "string" ? current.activeId : "";
     }
   } catch (error) {
     console.warn("Standalone workspace state could not be restored:", error);
   }
-  updateMetrics(); renderDrafts(); renderPlanner();
+  renderCustomTemplates(); updateMetrics(); renderDrafts(); renderPlanner(); renderCalendar();
 }
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", initStandaloneWorkspace, {once: true});
