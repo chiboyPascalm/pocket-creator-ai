@@ -105,9 +105,25 @@ function saveDraft(options = {}) {
     return false;
   }
 }
+function renderWorkspaceDashboard() {
+ const set=(id,value)=>{const node=$(id);if(node)node.textContent=String(value);};
+ set("dashboard-draft-count",drafts.length);
+ set("dashboard-project-count",new Set(drafts.map(item=>String(item.folder||"").trim()).filter(Boolean)).size);
+ set("dashboard-planner-count",planner.length);
+ set("dashboard-ready-count",planner.filter(item=>["ready","published"].includes(item.status)).length);
+ const recent=$("dashboard-recent-drafts");
+ if(recent){recent.replaceChildren();const sorted=[...drafts].sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))).slice(0,4);
+  if(!sorted.length){const e=document.createElement("span");e.className="studio-empty";e.textContent="No saved documents yet.";recent.append(e);}
+  sorted.forEach(item=>{const row=document.createElement("div");row.className="studio-dashboard-row";const title=document.createElement("strong");title.textContent=item.title||"Untitled document";const meta=document.createElement("div");meta.className="studio-item-meta";meta.textContent=item.folder||item.category||"General";const open=document.createElement("button");open.type="button";open.className="secondary";open.textContent="Open document";open.addEventListener("click",()=>{openDraft(item.id);$("standalone-workspace").scrollIntoView({behavior:"smooth"});});row.append(title,meta,open);recent.append(row);});
+ }
+ const progress=$("dashboard-progress");
+ if(progress){progress.replaceChildren();["idea","drafting","ready","published"].forEach(status=>{const row=document.createElement("div");row.className="studio-dashboard-row";const label=document.createElement("strong");label.textContent=status[0].toUpperCase()+status.slice(1);const count=document.createElement("span");count.textContent=" · "+planner.filter(item=>item.status===status).length;row.append(label,count);progress.append(row);});}
+ const storage=$("dashboard-storage");if(storage)storage.textContent="Drafts and planner stay in this browser. Images are stored separately in this device's IndexedDB library.";
+}
 function renderDrafts() {
   const root = $("studio-drafts");
   root.replaceChildren();
+  renderWorkspaceDashboard();
   if (!drafts.length) {
     const empty = document.createElement("div");
     empty.className = "studio-empty";
@@ -360,14 +376,40 @@ async function renderImageLibrary() {
       const name = document.createElement("div"); name.className = "studio-image-name"; name.textContent = record.name || "Image";
       const insert = document.createElement("button"); insert.type = "button"; insert.className = "secondary"; insert.textContent = "Insert";
       insert.addEventListener("click", () => insertImageIntoDocument(record.id, record.name));
-      const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary"; remove.textContent = "Remove";
+      const actionGroup = document.createElement("div"); actionGroup.className = "studio-image-actions";
+      const rename = document.createElement("button"); rename.type = "button"; rename.className = "secondary"; rename.textContent = "Rename";
+      rename.addEventListener("click", async () => {
+        const next = window.prompt("Image name", record.name || "Image");
+        if (next === null) return;
+        const name = next.trim().slice(0, 120);
+        if (!name) { setStatus("studio-image-status", "Image name cannot be empty.", "error"); return; }
+        try { await imageLibraryPut({...record, name}); await renderImageLibrary(); setStatus("studio-image-status", "Image renamed.", "success"); }
+        catch (error) { setStatus("studio-image-status", error.message || "Could not rename image.", "error"); }
+      });
+      const replace = document.createElement("button"); replace.type = "button"; replace.className = "secondary"; replace.textContent = "Replace";
+      replace.addEventListener("click", () => {
+        const picker = document.createElement("input"); picker.type = "file"; picker.accept = "image/jpeg,image/png,image/webp";
+        picker.addEventListener("change", async () => {
+          const file = picker.files?.[0]; if (!file) return;
+          try {
+            const blob = await imageFileToBlob(file);
+            const total = (await imageLibraryList()).reduce((sum, entry) => sum + (entry.id === record.id ? 0 : (entry.blob?.size || 0)), 0);
+            if (total + blob.size > MAX_LIBRARY_BYTES) throw new Error("Replacement would exceed the 10 MB image-library limit.");
+            await imageLibraryPut({...record, name:String(file.name || record.name).slice(0,120), type:"image/jpeg", blob});
+            await renderImageLibrary(); setStatus("studio-image-status", "Image replaced. Existing document references still work.", "success");
+          } catch (error) { setStatus("studio-image-status", error.message || "Could not replace image.", "error"); }
+        });
+        picker.click();
+      });
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary draft-delete"; remove.textContent = "Remove";
       remove.addEventListener("click", async () => {
         const references = [editorValues().content, ...drafts.map(draft => draft.content || "")].some(content => content.includes("pocket-image:" + record.id));
         if (references && !window.confirm("This image is referenced by a document. Remove it from the library anyway? Those document references will no longer display the image.")) return;
         try { await imageLibraryDelete(record.id); await renderImageLibrary(); setStatus("studio-image-status", "Image removed from this device.", "success"); }
         catch (error) { setStatus("studio-image-status", error.message || "Could not remove image.", "error"); }
       });
-      card.append(image, name, insert, remove); root.append(card);
+      actionGroup.append(rename, replace, remove);
+      card.append(image, name, insert, actionGroup); root.append(card);
     });
   } catch (error) {
     const empty = document.createElement("div"); empty.className = "studio-empty";
@@ -484,6 +526,24 @@ async function printDocumentPdf() {
   setStatus("studio-status", "Print dialog opened. Choose Save as PDF to create a PDF file.", "success");
 }
 
+async function exportDocumentHtml() {
+ const values=editorValues();
+ if(!values.content.trim()){setStatus("studio-status","Write some content before exporting HTML.","error");return;}
+ try{
+  const content=document.createElement("div");content.innerHTML=markdownToPreview(values.content);
+  const nodes=[...content.querySelectorAll("img[data-pocket-image]")];const db=await openImageDatabase();
+  for(const node of nodes){
+   const record=await new Promise((resolve,reject)=>{const request=db.transaction(IMAGE_STORE_NAME,"readonly").objectStore(IMAGE_STORE_NAME).get(node.dataset.pocketImage);request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error||new Error("Could not read a document image."));});
+   if(!record?.blob)throw new Error("A referenced image is missing from the library. Restore or replace it before exporting.");
+   node.src=await imageBlobToDataUrl(record.blob);node.removeAttribute("data-pocket-image");node.removeAttribute("loading");
+  }
+  const title=values.title||"Untitled document";
+  const safeTitle=title.replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+  const output="<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>"+safeTitle+"</title><style>body{max-width:820px;margin:40px auto;padding:0 20px;font:16px/1.65 system-ui,sans-serif;color:#222}img{display:block;max-width:100%;height:auto;margin:18px auto}blockquote{border-left:4px solid #888;padding-left:16px;color:#555}pre,code{white-space:pre-wrap;background:#f3f3f3;padding:2px 4px}hr{border:0;border-top:1px solid #ccc}</style></head><body><h1>"+safeTitle+"</h1>"+content.innerHTML+"</body></html>";
+  const url=URL.createObjectURL(new Blob([output],{type:"text/html;charset=utf-8"}));const link=document.createElement("a");const safeName=title.replace(/[^\p{L}\p{N}_-]+/gu,"-").replace(/^-+|-+$/g,"").slice(0,70)||"pocket-creator-document";link.href=url;link.download=safeName+".html";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  setStatus("studio-status","Self-contained HTML exported with "+nodes.length+" embedded image(s).","success");
+ }catch(error){setStatus("studio-status","HTML export stopped: "+(error.message||"could not prepare document."),"error");}
+}
 function exportText() {
   const values = editorValues();
   if (!values.content.trim()) {
@@ -502,6 +562,7 @@ function exportText() {
 function renderPlanner() {
   const root = $("planner-items");
   root.replaceChildren();
+  renderWorkspaceDashboard();
   if (!planner.length) {
     const empty = document.createElement("div");
     empty.className = "studio-empty";
@@ -832,6 +893,7 @@ function initStandaloneWorkspace() {
   $("studio-preview").addEventListener("click", updateDocumentPreview);
   $("studio-preview-close").addEventListener("click", () => { $("studio-print-preview").hidden = true; });
   $("studio-print-pdf").addEventListener("click", printDocumentPdf);
+  $("studio-export-html").addEventListener("click", exportDocumentHtml);
   $("studio-save").addEventListener("click", () => saveDraft());
   $("studio-export").addEventListener("click", exportText);
   $("studio-clean").addEventListener("click", () => {
