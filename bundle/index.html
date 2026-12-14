@@ -151,6 +151,25 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
 .planner-item{align-items:flex-start}
 .planner-date{font-size:11px;color:#c4b5fd;font-weight:700}
 @media(max-width:480px){.studio-item{align-items:flex-start;flex-direction:column}.studio-item-actions{width:100%}.studio-item-actions button{flex:1}}
+
+.studio-search-grid{display:grid;grid-template-columns:2fr 1fr;gap:10px;margin:12px 0}
+.studio-toolbar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.studio-toolbar button{padding:7px 10px;font-size:12px;min-width:42px}
+.studio-template-save{display:grid;grid-template-columns:1fr auto;gap:8px;margin:10px 0}
+.studio-folder{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.studio-calendar-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 10px}
+.studio-calendar-head button{padding:7px 11px}
+.studio-calendar-head strong{font-size:14px}
+.studio-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.studio-calendar-weekday,.studio-calendar-day{min-width:0;text-align:center;padding:7px 2px;font-size:11px}
+.studio-calendar-weekday{color:var(--muted);font-weight:800}
+.studio-calendar-day{min-height:48px;background:#11142a;border:1px solid var(--line);border-radius:9px;color:var(--text);position:relative}
+.studio-calendar-day.is-outside{opacity:.35}.studio-calendar-day.is-today{border-color:var(--purple);font-weight:900}
+.studio-calendar-day.has-items:after{content:"";position:absolute;bottom:5px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:var(--pink)}
+.studio-calendar-day:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+.studio-calendar-day.is-selected{background:#30245e;border-color:var(--purple)}
+.studio-calendar-legend{font-size:11px;color:var(--muted);margin-top:8px}
+@media(max-width:480px){.studio-search-grid,.studio-folder{grid-template-columns:1fr;gap:0}.studio-calendar{gap:3px}.studio-calendar-day{min-height:42px;padding:6px 1px}}
 </style>
 </head>
 <body>
@@ -180,10 +199,14 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
   <p class="hint">Write, edit, save and export content directly on this device. These tools work even when Anna or an AI model is unavailable.</p>
   <div class="field"><label for="studio-title">Document title</label><input id="studio-title" maxlength="120" placeholder="Give your draft a title"></div>
   <div class="grid">
-    <div class="field"><label for="studio-template">Start from a reusable template</label><select id="studio-template"><option value="">Choose a template</option><option value="social">Social media post</option><option value="caption">Short caption</option><option value="video">Video script outline</option><option value="product">Product description</option><option value="announcement">Announcement</option><option value="story">Story outline</option></select></div>
+    <div class="field"><label for="studio-template">Start from a reusable template</label><select id="studio-template"><option value="">Choose a template</option><option value="social">Social media post</option><option value="caption">Short caption</option><option value="video">Video script outline</option><option value="product">Product description</option><option value="announcement">Announcement</option><option value="story">Story outline</option></select><div class="studio-template-save"><input id="custom-template-name" maxlength="60" placeholder="Name a custom template" aria-label="Custom template name"><button type="button" class="secondary" id="save-custom-template">Save current as template</button></div></div>
     <div class="field"><label for="studio-category">Content category</label><select id="studio-category"><option>General</option><option>Social media</option><option>Marketing</option><option>Video</option><option>Storytelling</option><option>Business</option><option>Personal</option></select></div>
+<div class="field"><label for="studio-folder">Folder / project</label><input id="studio-folder" maxlength="60" placeholder="e.g. My business, YouTube, Client A"></div>
   </div>
-  <div class="field"><label for="studio-editor">Your content</label><textarea id="studio-editor" class="editor" maxlength="50000" placeholder="Start writing here. Your work is saved locally as you type."></textarea></div>
+  <div class="studio-toolbar" role="toolbar" aria-label="Markdown writing tools">
+<button type="button" class="secondary" data-format="bold" aria-label="Bold"><strong>B</strong></button><button type="button" class="secondary" data-format="italic" aria-label="Italic"><em>I</em></button><button type="button" class="secondary" data-format="heading" aria-label="Heading">H2</button><button type="button" class="secondary" data-format="bullet" aria-label="Bullet list">• List</button><button type="button" class="secondary" data-format="number" aria-label="Numbered list">1. List</button><button type="button" class="secondary" data-format="quote" aria-label="Quote">Quote</button><button type="button" class="secondary" data-format="divider" aria-label="Divider">Divider</button>
+</div>
+<div class="field"><label for="studio-editor">Your content (supports Markdown formatting)</label><textarea id="studio-editor" class="editor" maxlength="50000" placeholder="Start writing here. Your work is saved locally as you type."></textarea><p class="hint">Formatting shortcuts insert Markdown markers. Your text remains portable and exports without proprietary formatting.</p></div>
   <div class="studio-metrics" aria-live="polite"><span><strong id="studio-word-count">0</strong> words</span><span><strong id="studio-char-count">0</strong> characters</span><span><strong id="studio-read-time">0</strong> min read</span></div>
   <div class="standalone-toolbar">
     <button type="button" class="secondary" id="studio-new">New document</button>
@@ -194,6 +217,7 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
   </div>
   <div id="studio-status" class="studio-status" role="status" aria-live="polite">Ready. Your writing workspace is available offline.</div>
   <h3 style="margin-top:20px">Saved workspace drafts</h3>
+  <div class="studio-search-grid"><input id="studio-search" type="search" maxlength="100" placeholder="Search title or document content" aria-label="Search saved documents"><select id="studio-folder-filter" aria-label="Filter by folder"><option value="">All folders</option></select></div>
   <div id="studio-drafts" class="studio-list"><div class="studio-empty">Your standalone drafts will appear here.</div></div>
 </section>
 <section class="card standalone-card" id="content-planner">
@@ -208,6 +232,8 @@ footer{font-size:12px;color:var(--muted);padding:5px 2px}
   <button type="button" class="secondary" id="planner-add">Add to planner</button>
   <div id="planner-status-message" class="studio-status" role="status" aria-live="polite">Planner items are stored locally on this device.</div>
   <div id="planner-items" class="studio-list"><div class="studio-empty">No planned content yet.</div></div>
+<div class="studio-calendar-head"><button type="button" class="secondary" id="calendar-prev" aria-label="Previous month">‹</button><strong id="calendar-month-label">Month YYYY</strong><button type="button" class="secondary" id="calendar-next" aria-label="Next month">›</button></div>
+<div id="studio-calendar" class="studio-calendar" role="grid" aria-label="Monthly content calendar"></div><p class="studio-calendar-legend">Select a day to create a planner item for that date. Dots indicate scheduled content.</p>
 </section>
 
 <section class="card" id="brand-profile-card">
