@@ -348,9 +348,14 @@ function initStandaloneWorkspace() {
   $("studio-folder").addEventListener("input",()=>{persistCurrent();clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(activeId)saveDraft({quiet:true});},700);});
   $("studio-search").addEventListener("input",renderDrafts);$("studio-folder-filter").addEventListener("change",renderDrafts);
   $("save-custom-template").addEventListener("click",saveCustomTemplate);
-  $("studio-template").addEventListener("change",event=>{if(event.target.value.startsWith("custom:")){useCustomTemplate(event.target.value.slice(7));event.target.value="";return;}
   $("studio-template").addEventListener("change", event => {
-    const template = templates[event.target.value];
+    const value = event.target.value;
+    if (value.startsWith("custom:")) {
+      useCustomTemplate(value.slice(7));
+      event.target.value = "";
+      return;
+    }
+    const template = templates[value];
     if (!template) return;
     if ($("studio-editor").value.trim() && !window.confirm("Replace the current editor content with this template? Save the current draft first if you need it.")) {
       event.target.value = "";
