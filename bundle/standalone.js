@@ -739,7 +739,9 @@ function importWorkspaceBackup(file) {
       });
       const safeImages = data.schemaVersion === 2 ? (validArray(data.images, MAX_LIBRARY_IMAGES) ? data.images.map(item => {
         if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.dataUrl !== "string") throw new Error("Invalid image backup entry.");
-        return {id: item.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100), name: cleanText(item.name, 120) || "Image", type: "image/jpeg", blob: imageDataUrlToBlob(item.dataUrl), createdAt: cleanText(item.createdAt, 40)};
+        const id = item.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100);
+        if (!id) throw new Error("Backup contains an invalid image identifier.");
+        return {id, name: cleanText(item.name, 120) || "Image", type: "image/jpeg", blob: imageDataUrlToBlob(item.dataUrl), createdAt: cleanText(item.createdAt, 40)};
       }) : (() => { throw new Error("Invalid image backup list."); })()) : [];
       const imageTotal = safeImages.reduce((total, item) => total + item.blob.size, 0);
       if (imageTotal > MAX_LIBRARY_BYTES) throw new Error("Combined restored images exceed the 10 MB limit.");
