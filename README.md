@@ -33,7 +33,7 @@ Run the Executa unit tests:
 
 Run app contract tests:
 
-    python -m unittest tests/test_app_contract.py
+    python tests/test_app_contract.py
 
 Validate the Anna app package:
 
