@@ -129,7 +129,8 @@ class AppContractTests(unittest.TestCase):
             self.assertIn(marker, standalone)
         self.assertIn("indexedDB.open(", standalone)
         self.assertIn("await imageLibraryReplace(safeImages)", standalone)
-        self.assertIn("15 * 1024 * 1024", standalone)
+        self.assertIn("30 * 1024 * 1024", standalone)
+        self.assertIn("MAX_LIBRARY_BYTES = 10 * 1024 * 1024", standalone)
         self.assertIn("accept=\"image/jpeg,image/png,image/webp\"", HTML)
 
     def test_standalone_markdown_preview_and_print_pdf(self):
