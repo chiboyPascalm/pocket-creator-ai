@@ -98,5 +98,22 @@ class AppContractTests(unittest.TestCase):
         self.assertLess(failure_check, active_commit)
 
 
+    def test_standalone_workspace_is_available_without_ai(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in (
+            "standalone-workspace", "studio-title", "studio-editor",
+            "studio-word-count", "studio-char-count", "studio-save",
+            "studio-export", "studio-drafts", "content-planner",
+            "planner-title", "planner-date", "planner-add", "planner-items",
+        ):
+            self.assertIn('id="' + element_id + '"', HTML)
+        self.assertIn('src="./standalone.js"', HTML)
+        self.assertIn("localStorage.setItem(DRAFTS_KEY", standalone)
+        self.assertIn("new Blob(", standalone)
+        self.assertIn("function addPlannerItem()", standalone)
+        self.assertIn("function updateMetrics()", standalone)
+        self.assertNotIn("AnnaAppRuntime", standalone)
+
+
 if __name__ == "__main__":
     unittest.main()
