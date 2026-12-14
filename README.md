@@ -9,12 +9,15 @@ Pocket Creator AI is a content-production workspace for creators, small business
 - Start from reusable social post, caption, video script, product description, announcement and story-outline templates
 - Track word count, character count and estimated reading time
 - Autosave the current workspace locally and save, reopen or delete up to 100 drafts
+- Duplicate saved documents without changing the originals
+- Export and restore a validated JSON backup of drafts, planner items and custom templates
 - Clean excess spaces and export drafts as plain-text files
 - Plan content with dated tasks and progress statuses in both a list and a visual monthly calendar
 - Select a calendar day to schedule a new item
+- Edit planner tasks, change their dates and update their status
 - Keep working when Anna or an AI service is unavailable
 
-Standalone drafts and planner items are stored in the browser on the current device. They are not automatically synchronized between devices or browser profiles.
+Standalone drafts, planner items, custom templates and workspace backups are handled in the browser on the current device. They are not automatically synchronized between devices or browser profiles. Export a JSON backup before clearing browser data or changing devices.
 
 ## Optional AI tools
 - Generate video scripts, stories, social posts, product promotions, captions and structured ebooks
