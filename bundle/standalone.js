@@ -223,9 +223,9 @@ function escapePreviewHtml(value) {
 function markdownInline(value) {
   let text = escapePreviewHtml(value);
   text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
-  text = text.replace(/**(.+?)**/g, "<strong>$1</strong>");
+  text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/~~(.+?)~~/g, "<del>$1</del>");
-  text = text.replace(/(^|[^*])*([^*\n]+)*/g, "$1<em>$2</em>");
+  text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   return text;
 }
 function markdownToPreview(source) {
