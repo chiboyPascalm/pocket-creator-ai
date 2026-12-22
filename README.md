@@ -1,45 +1,53 @@
 # Pocket Creator AI
 
-Pocket Creator AI is a content-production workspace for creators, small businesses, entrepreneurs and social media managers. Its core writing, planning, organization and export workflows work locally without an AI model. Optional AI assistance is provided through Anna and the bundled Creator AI Executa.
+**Plan, write, organize and publish your content.**
 
-## Standalone tools (no AI required)
-- Write and edit content in a dedicated Markdown workspace with bold, italic, headings, lists, quotes and divider shortcuts
-- Search saved documents and organize drafts into named folders/projects
-- Save your own reusable templates alongside built-in templates
-- Start from reusable social post, caption, video script, product description, announcement and story-outline templates
+Pocket Creator AI is an all-in-one content creation workspace for creators, entrepreneurs and small businesses. It combines a practical browser-based writing studio with reusable templates, searchable drafts, project folders, a monthly content planner and a local image library. Create and edit documents, preview them, print or save them as PDF, export self-contained HTML, and back up or restore your workspace.
+
+**The core workspace works without AI.** You can write, save, organize, plan and export content without invoking a model or connecting to Anna. Optional Anna-powered AI assistance can generate and refine social posts, captions, video scripts, stories, promotions and ebooks when the host connection is available.
+
+## What you can do without AI
+
+- Write and edit Markdown documents with bold, italic, headings, lists, quotes and divider shortcuts
+- Start from built-in templates or create your own reusable templates
 - Track word count, character count and estimated reading time
-- Autosave the current workspace locally and save, reopen or delete up to 100 drafts
-- Duplicate saved documents without changing the originals
-- Export and restore a validated JSON backup of drafts, planner items and custom templates
-- Clean excess spaces and export drafts as plain-text files
-- Plan content with dated tasks and progress statuses in both a list and a visual monthly calendar
-- Select a calendar day to schedule a new item
-- Edit planner tasks, change their dates and update their status
-- Preview Markdown documents with headings, emphasis, lists, quotes and dividers
-- Print a clean document layout or save it as PDF using the device print dialog
+- Autosave, search, reopen, duplicate and delete up to 100 drafts
+- Organize documents into folders/projects
+- Plan content with dated tasks, editable statuses and a monthly calendar
 - Store up to 40 locally processed JPG/PNG/WebP images in the browser's IndexedDB library
-- Insert local image references into Markdown documents and preview or print the embedded images
-- Include saved images in JSON workspace backups and restore them with the rest of the project
-- View a project dashboard with draft, folder and publishing-progress summaries
-- Rename or replace library images without breaking existing document references
-- Export a self-contained HTML document with referenced images embedded for offline opening or sharing
-- Inspect browser storage usage and request persistent browser storage where supported
-- See the last successful workspace backup recorded on the current device
-- Keep working when Anna or an AI service is unavailable
+- Insert images into documents and preview or print them
+- Preview supported Markdown formatting and print using the device print dialog, including Save as PDF where supported
+- Export plain text or self-contained HTML with referenced images embedded
+- Export and restore a validated JSON workspace backup, including drafts, planner items, custom templates and images
+- View a dashboard of drafts, folders, planner activity and publishing progress
+- Inspect browser storage usage and request persistent storage where supported
 
-Standalone drafts, planner items, custom templates and workspace backups are handled in the browser on the current device. Images are stored separately in IndexedDB and are included in version 2 JSON workspace backups. They are not automatically synchronized between devices or browser profiles. Export a JSON backup before clearing browser data or changing devices. The storage panel can show browser quota estimates and request persistent storage where supported, but browser approval is not guaranteed and does not replace external backups.
+## Optional Anna AI assistance
 
-## Optional AI tools
 - Generate video scripts, stories, social posts, product promotions, captions and structured ebooks
 - Choose writing tones, video platforms and durations, target audiences and ebook sizes
-- Save reusable brand profiles with verified business details, preferred voice and audience
-- Maintain a product/service catalogue linked to saved brands
-- Personalize generation with selected brand and product facts while retaining manual business details
+- Save reusable brand profiles and linked product/service details
+- Personalize generation with selected brand and product facts
 - Refine generated drafts with focused actions
 - Preserve original generated content separately from edited/refined content
-- Save, reopen and delete AI drafts using browser storage and Anna host storage
-- Copy the latest edited content and export current or saved drafts as branded PDFs
-- Preserve factual safeguards, platform hashtag rules and ebook structure requirements
+- Save and manage AI drafts and export branded PDFs
+
+## Data, privacy and storage
+
+Standalone drafts, planner items and custom templates are stored in the current browser on the current device. Images are stored separately in IndexedDB and included in version 2 JSON workspace backups. Standalone workspace data is not automatically synchronized across devices or browser profiles. Export a JSON backup before clearing browser data, changing browsers or moving to another device. Browser storage estimates may be approximate, and persistent-storage requests may be unavailable or denied. Keep an external backup of important work.
+
+## Quick reviewer walkthrough
+
+To evaluate the standalone utility without AI:
+1. Open the writing workspace and create a document from a built-in template.
+2. Save it, refresh the page and reopen it from Saved Workspace Drafts.
+3. Duplicate the document, then delete only the duplicate.
+4. Add a dated item to the content planner and change its status.
+5. Add an image to the local image library and insert it into a document.
+6. Preview the document, then export it as HTML with the image embedded.
+7. Export a JSON workspace backup.
+
+These workflows demonstrate the app's independent writing, organization, planning, media and export functions. AI generation is an optional additional capability, not a requirement for using the workspace.
 
 ## Validation
 
@@ -60,7 +68,7 @@ Install the Anna App CLI for local validation:
     anna-app validate
     anna-app validate --strict
 
-GitHub Actions installs the same pinned CLI version and runs both Anna validation commands alongside the app contract, package-layout, JavaScript syntax, JSON manifest, and Executa regression checks. A passing CI run does not replace hands-on browser/device testing or a real Anna-hosted invocation test.
+GitHub Actions runs Anna validation, JSON manifest checks, JavaScript syntax checks, app contract tests, package-layout checks and Executa regression tests. Passing CI does not replace hands-on browser/device testing or a real Anna-hosted invocation test.
 
 ## Local development
 
