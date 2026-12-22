@@ -1,7 +1,7 @@
 {
   "name": "Pocket Creator AI",
-  "tagline": "Turn ideas into content worth sharing",
-  "description": "Pocket Creator AI is a standalone content-production workspace with Markdown writing, reusable templates, searchable documents, local backups and restore, an editable content planner, document preview, print-to-PDF, a local image library, project dashboard, image management, self-contained HTML export, and browser storage health and persistent-storage controls. Optional AI tools provide content generation through Anna's bundled Creator AI Executa. Core workflows remain usable without invoking an AI model.",
+  "tagline": "Plan, write, organize and publish your content",
+  "description": "Pocket Creator AI is an all-in-one content creation workspace for creators, entrepreneurs and small businesses. Write and edit documents with Markdown tools, start with reusable templates, organize searchable drafts into projects, plan content on a monthly calendar, and manage images in a local media library. Preview documents, print or save them as PDF, export self-contained HTML, and back up or restore your workspace. These core tools work directly in your browser without AI. When you want extra help, optional Anna-powered AI can generate and refine social posts, captions, video scripts, stories, promotions and ebooks. Your standalone workspace data stays on your device, so you can keep creating even when AI is unavailable.",
   "category": "productivity",
   "slug": "pocket-creator-ai",
   "bundled_executas": {
