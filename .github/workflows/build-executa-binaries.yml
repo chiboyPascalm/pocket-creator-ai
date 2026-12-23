@@ -1,6 +1,9 @@
 name: Build Pocket Creator AI binaries
 
 on:
+  push:
+    branches:
+      - test/packaged-executa-integration
   workflow_dispatch:
 
 permissions:
