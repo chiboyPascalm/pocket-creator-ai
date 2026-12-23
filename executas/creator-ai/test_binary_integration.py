@@ -160,7 +160,7 @@ def main():
             tool.rpc("invoke", {"tool": "ping", "arguments": {}}),
             "ping",
         )
-        if ping.get("data", {}).get("pong") is not True:
+        if ping.get("pong") is not True:
             raise AssertionError(f"Unexpected ping response: {ping!r}")
         print("PASS: packaged ping invocation")
 
@@ -178,8 +178,8 @@ def main():
             }),
             "promotional generate",
         )
-        promo_text = promo.get("data", {}).get("content", "")
-        if promo.get("data", {}).get("provider") != "anna-llm":
+        promo_text = promo.get("content", "")
+        if promo.get("provider") != "anna-llm":
             raise AssertionError("Promotional generation provider is incorrect.")
         if promo_business not in promo_text:
             raise AssertionError("Promotional generation lost supplied business facts.")
@@ -200,9 +200,9 @@ def main():
             }),
             "story generate",
         )
-        if story.get("data", {}).get("provider") != "anna-llm":
+        if story.get("provider") != "anna-llm":
             raise AssertionError("Story generation provider is incorrect.")
-        if "Maya" not in story.get("data", {}).get("content", ""):
+        if "Maya" not in story.get("content", ""):
             raise AssertionError("Story generation returned no fixture content.")
         print("PASS: packaged non-promotional generate (initial + review sampling)")
 
@@ -210,7 +210,7 @@ def main():
             tool.rpc("invoke", {
                 "tool": "refine",
                 "arguments": {
-                    "content": story["data"]["content"],
+                    "content": story["content"],
                     "action": "clarity",
                     "topic": "Planning a creative project",
                     "kind": "story",
