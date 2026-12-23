@@ -138,6 +138,19 @@ with tempfile.TemporaryDirectory(prefix="creator-ai-build-") as temp:
 
     print("Packaged executable JSON-RPC lifecycle test passed.", flush=True)
 
+    # Exercise real tool invocations through the packaged process. The test host
+    # supplies deterministic sampling responses, so no external API is required.
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "test_binary_integration.py"),
+            str(binary),
+        ],
+        cwd=ROOT,
+        check=True,
+        timeout=180,
+    )
+
     stage = tempdir / "package"
     (stage / "bin").mkdir(parents=True)
     shutil.copy2(binary, stage / entrypoint)
