@@ -6,6 +6,19 @@ Pocket Creator AI is an all-in-one content creation workspace for creators, entr
 
 **The core workspace works without AI.** You can write, save, organize, plan and export content without invoking a model or connecting to Anna. Optional Anna-powered AI assistance can generate and refine social posts, captions, video scripts, stories, promotions and ebooks when the host connection is available.
 
+## Executable downloads
+
+**Latest executable release: [v0.1.12](https://github.com/chiboyPascalm/pocket-creator-ai/releases/tag/v0.1.12)**
+
+Download the package for your operating system:
+
+- [macOS ARM64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-darwin-arm64.tar.gz)
+- [macOS x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-darwin-x86_64.tar.gz)
+- [Linux x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-linux-x86_64.tar.gz)
+- [Windows x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-windows-x86_64.zip)
+
+The release page contains SHA-256 digests and verification details for all four packages. The app version is **0.9.0**; the executable version is **0.1.12**.
+
 ## What you can do without AI
 
 - Write and edit Markdown documents with bold, italic, headings, lists, quotes and divider shortcuts
