@@ -62,7 +62,7 @@ class AppContractTests(unittest.TestCase):
         self.assertIn("Cloud Agent", checklist)
 
     def test_app_version_and_required_executa_version_incremented(self):
-        self.assertEqual(APP_META["version"], "0.2.7")
+        self.assertEqual(APP_META["version"], "0.9.0")
         self.assertEqual(APP_MANIFEST["required_executas"][0]["min_version"], "0.1.12")
 
     def test_create_another_version_reuses_active_draft_settings(self):
@@ -96,6 +96,107 @@ class AppContractTests(unittest.TestCase):
         active_commit = save_function.index("activeDraftId = entry.id;")
         self.assertLess(failure_check, state_commit)
         self.assertLess(failure_check, active_commit)
+
+
+    def test_standalone_workspace_is_available_without_ai(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in (
+            "standalone-workspace", "studio-title", "studio-editor",
+            "studio-word-count", "studio-char-count", "studio-save",
+            "studio-export", "studio-drafts", "content-planner",
+            "planner-title", "planner-date", "planner-add", "planner-items",
+        ):
+            self.assertIn('id="' + element_id + '"', HTML)
+        self.assertIn('src="./standalone.js"', HTML)
+        self.assertIn("localStorage.setItem(DRAFTS_KEY", standalone)
+        self.assertIn("new Blob(", standalone)
+        self.assertIn("function addPlannerItem()", standalone)
+        self.assertIn("function updateMetrics()", standalone)
+        self.assertNotIn("AnnaAppRuntime", standalone)
+
+
+    def test_local_image_library_and_image_aware_workspace_backup(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-image-add", "studio-image-files", "studio-image-status", "studio-image-gallery"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function openImageDatabase(", "function imageLibraryList(",
+                       "function imageLibraryPut(", "function imageLibraryReplace(",
+                       "function addImages(", "function insertImageIntoDocument(",
+                       "function renderImageLibrary(", "function hydratePreviewImages(",
+                       "function imageBlobToDataUrl(", "function imageDataUrlToBlob(",
+                       "schemaVersion: 2", "MAX_LIBRARY_IMAGES = 40",
+                       "MAX_IMAGE_BYTES = 1500000", "data-pocket-image"):
+            self.assertIn(marker, standalone)
+        self.assertIn("indexedDB.open(", standalone)
+        self.assertIn("await imageLibraryReplace(safeImages)", standalone)
+        self.assertIn("30 * 1024 * 1024", standalone)
+        self.assertIn("MAX_LIBRARY_BYTES = 10 * 1024 * 1024", standalone)
+        self.assertIn("accept=\"image/jpeg,image/png,image/webp\"", HTML)
+
+    def test_workspace_dashboard_image_management_and_self_contained_html_export(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-dashboard", "dashboard-draft-count", "dashboard-project-count",
+                           "dashboard-planner-count", "dashboard-ready-count", "dashboard-recent-drafts",
+                           "dashboard-progress", "studio-export-html"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function renderWorkspaceDashboard(", "function exportDocumentHtml(",
+                       'textContent = "Replace"', 'textContent = "Rename"',
+                       "Existing document references still work", "Self-contained HTML exported"):
+            self.assertIn(marker, standalone)
+        self.assertIn("node.src=await imageBlobToDataUrl(record.blob)", standalone)
+        self.assertIn("renderWorkspaceDashboard();", standalone)
+
+    def test_standalone_markdown_preview_and_print_pdf(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-preview", "studio-print-pdf", "studio-print-preview",
+                           "studio-preview-title", "studio-preview-content", "studio-preview-close"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function markdownToPreview(", "function markdownInline(",
+                       "function escapePreviewHtml(", "function updateDocumentPreview(",
+                       "function printDocumentPdf(", "window.print()"):
+            self.assertIn(marker, standalone)
+        self.assertIn("@media print", HTML)
+        self.assertIn("body.printing #studio-print-preview", HTML)
+        self.assertIn("Save as PDF", HTML)
+
+    def test_workspace_backup_duplicate_and_planner_edit_are_available(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-backup-export", "studio-backup-import", "studio-backup-file",
+                           "planner-edit-id", "planner-cancel-edit"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function duplicateDraft(", "function exportWorkspaceBackup(",
+                       "function importWorkspaceBackup(", "function editPlannerItem(",
+                       "function resetPlannerForm(", "schemaVersion: 2"):
+            self.assertIn(marker, standalone)
+        self.assertIn("30 * 1024 * 1024", standalone)
+        self.assertIn("window.confirm(", standalone)
+
+    def test_workspace_storage_protection_and_backup_status(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-storage-health", "studio-last-backup",
+                           "studio-storage-check", "studio-storage-protect"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("async function refreshStorageHealth(",
+                       "async function requestPersistentWorkspaceStorage(",
+                       "storage.estimate()", "storage.persist()",
+                       "LAST_BACKUP_KEY", "Browser storage may be cleared",
+                       "Last workspace backup:"):
+            self.assertIn(marker, standalone)
+        self.assertIn("localStorage.setItem(LAST_BACKUP_KEY", standalone)
+        self.assertIn("currentSaved ? \"success\" : \"error\"", standalone)
+
+    def test_standalone_workspace_has_search_folders_templates_and_calendar(self):
+        standalone = (ROOT / "bundle/standalone.js").read_text(encoding="utf-8")
+        for element_id in ("studio-search", "studio-folder", "studio-folder-filter",
+                           "custom-template-name", "save-custom-template",
+                           "studio-calendar", "calendar-prev", "calendar-next"):
+            self.assertIn('id="' + element_id + '"', HTML)
+        for marker in ("function insertMarkdown(", "function saveCustomTemplate(",
+                       "function renderCustomTemplates(", "function renderCalendar(",
+                       "function renderFolderFilter(", "CUSTOM_TEMPLATES_KEY"):
+            self.assertIn(marker, standalone)
+        self.assertIn('data-format="bold"', HTML)
+        self.assertIn('data-format="bullet"', HTML)
 
 
 if __name__ == "__main__":

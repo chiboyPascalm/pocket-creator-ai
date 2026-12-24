@@ -1,7 +1,7 @@
 {
   "name": "Pocket Creator AI",
-  "tagline": "Turn ideas into content worth sharing",
-  "description": "Pocket Creator AI is an AI-powered content studio for creators, small businesses, entrepreneurs and social media managers. Generate original video scripts, stories, social posts, product promotions, captions and structured ebooks using Anna's language model through its bundled Creator AI tool. Save reusable brand profiles and linked product/service details, personalize generation with verified profile facts, edit drafts directly, and refine them with focused actions. Original generated text is retained separately from edits. Save, reopen and delete drafts, or copy and download the latest edited version as a branded PDF with the existing logo and creator footer. If AI generation fails, the app reports the error instead of substituting a template. Promotional refinements use conservative local transformations to avoid introducing unsupported product claims. Review factual claims before publishing.",
+  "tagline": "Plan, write, organize and publish your content",
+  "description": "Pocket Creator AI is an all-in-one content creation workspace for creators, entrepreneurs and small businesses. Write and edit documents with Markdown tools, start with reusable templates, organize searchable drafts into projects, plan content on a monthly calendar, and manage images in a local media library. Preview documents, print or save them as PDF, export self-contained HTML, and back up or restore your workspace. These core tools work directly in your browser without AI. When you want extra help, optional Anna-powered AI can generate and refine social posts, captions, video scripts, stories, promotions and ebooks. Your standalone workspace data stays on your device, so you can keep creating even when AI is unavailable.",
   "category": "productivity",
   "slug": "pocket-creator-ai",
   "bundled_executas": {
@@ -9,5 +9,5 @@
       "path": "executas/creator-ai"
     }
   },
-  "version": "0.2.7"
+  "version": "0.9.0"
 }
