@@ -55,26 +55,10 @@ brands = readLocalArray(BRAND_KEY);
 products = readLocalArray(PRODUCT_KEY);
 
 async function persistCollection(key, value) {
-  // Save locally first so a slow or unavailable Anna storage service
-  // cannot block the profile selector or the user's save confirmation.
+  // Commit the browser copy first, then wait for Anna storage so deletion
+  // cannot be reported as complete while the hosted copy remains unchanged.
   localStorage.setItem(key, JSON.stringify(value));
-
-  if (host) {
-    const storageHost = host;
-    Promise.resolve()
-      .then(() => storageHost.storage.set({key, value}))
-      .catch(error => {
-        console.warn("Anna profile sync failed; browser copy remains saved:", error);
-        const status = el("status");
-        if (status) {
-          const label = key === BRAND_KEY ? "Brand profile" : "Product/service";
-          showToast(
-            `${label} saved on this device; Anna sync failed. Your browser copy is safe.`,
-            "warning"
-          );
-        }
-      });
-  }
+  if (host) await host.storage.set({key, value});
 }
 
 function fillSelect(selectId, entries, emptyLabel, selectedId = "") {
@@ -104,10 +88,9 @@ async function restoreProfiles() {
         const result = await host.storage.get({key});
         const value = result?.value ?? result?.data?.value ?? result?.data?.data?.value;
         if (Array.isArray(value)) {
-          const local = key === BRAND_KEY ? brands : products;
-          const merged = new Map(value.filter(item => item?.id).map(item => [item.id, item]));
-          local.forEach(item => { if (item?.id && !merged.has(item.id)) merged.set(item.id, item); });
-          assign([...merged.values()]);
+          // The hosted collection is authoritative. Merging local-only IDs here
+          // would resurrect records that the user intentionally deleted.
+          assign(value.filter(item => item?.id));
         }
       }
     } catch (error) { console.warn("Could not restore Anna profile storage:", error); }
@@ -193,13 +176,20 @@ function requestProfileDeletion(kind) {
   el("profile-delete-message").textContent = kind === "brand"
     ? 'Delete "' + entry.name + '"? Linked products will be kept and unlinked.'
     : 'Delete "' + entry.name + '"? This cannot be undone.';
-  el("profile-delete-dialog").hidden = false;
-  el("profile-delete-cancel").focus();
+  const dialog = el("profile-delete-dialog");
+  dialog.hidden = false;
+  dialog.setAttribute("aria-hidden", "false");
+  dialog.style.display = "block";
+  showToast("Review the deletion confirmation below.", "warning");
+  el("profile-delete-confirm").focus();
 }
 
 function closeProfileDeleteDialog() {
   const triggerId = pendingProfileDeletion?.triggerId;
-  el("profile-delete-dialog").hidden = true;
+  const dialog = el("profile-delete-dialog");
+  dialog.hidden = true;
+  dialog.setAttribute("aria-hidden", "true");
+  dialog.style.display = "none";
   pendingProfileDeletion = null;
   if (triggerId) el(triggerId)?.focus();
 }
@@ -1185,14 +1175,22 @@ el("output").addEventListener("blur",persistDraftChanges);
 el("brand-select").addEventListener("change",()=>{loadBrandForm();renderProfiles(el("brand-select").value,"");loadProductForm();});
 el("product-select").addEventListener("change",loadProductForm);
 el("save-brand").addEventListener("click",saveBrand);
-el("delete-brand").addEventListener("click",()=>requestProfileDeletion("brand"));
 el("save-product").addEventListener("click",saveProduct);
-el("delete-product").addEventListener("click",()=>requestProfileDeletion("product"));
-el("profile-delete-cancel").addEventListener("click",closeProfileDeleteDialog);
-el("profile-delete-confirm").addEventListener("click",confirmProfileDeletion);
-el("profile-delete-dialog").addEventListener("click",event=>{
-  if(event.target === el("profile-delete-dialog")) closeProfileDeleteDialog();
-});
+document.addEventListener("click", event => {
+  const control = event.target?.closest?.("[data-profile-action]");
+  if (!control) return;
+  const action = control.dataset.profileAction;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (action === "delete-brand") requestProfileDeletion("brand");
+  else if (action === "delete-product") requestProfileDeletion("product");
+  else if (action === "cancel") closeProfileDeleteDialog();
+  else if (action === "confirm") {
+    confirmProfileDeletion().catch(error => {
+      showToast("Deletion failed: " + (error?.message || String(error)), "error");
+    });
+  }
+}, true);
 document.addEventListener("keydown",event=>{
   if(event.key === "Escape" && !el("profile-delete-dialog").hidden) closeProfileDeleteDialog();
 });
