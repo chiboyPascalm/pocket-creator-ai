@@ -33,12 +33,19 @@ class AppContractTests(unittest.TestCase):
             "profile-delete-confirm",
         ):
             self.assertIn(f'id="{element_id}"', HTML)
-        self.assertIn('role="alertdialog"', HTML)
-        self.assertIn('requestProfileDeletion("brand")', JS)
-        self.assertIn('requestProfileDeletion("product")', JS)
-        self.assertIn('addEventListener("click",confirmProfileDeletion)', JS)
+        self.assertIn('data-profile-action="delete-brand"', HTML)
+        self.assertIn('data-profile-action="delete-product"', HTML)
+        self.assertIn('data-profile-action="confirm"', HTML)
+        self.assertIn('role="group"', HTML)
+        self.assertIn('document.addEventListener("click", event =>', JS)
+        self.assertIn('event.stopImmediatePropagation()', JS)
+        self.assertIn('action === "delete-brand"', JS)
+        self.assertIn('action === "delete-product"', JS)
         self.assertIn("async function deleteBrand(id)", JS)
         self.assertIn("async function deleteProduct(id)", JS)
+        self.assertIn("await host.storage.set({key, value})", JS)
+        self.assertIn("assign(value.filter(item => item?.id))", JS)
+        self.assertNotIn("const merged = new Map", JS)
         self.assertNotIn('confirm("Delete this brand profile?', JS)
         self.assertNotIn('confirm("Delete this saved product or service?', JS)
 
