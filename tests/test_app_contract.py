@@ -26,6 +26,22 @@ class AppContractTests(unittest.TestCase):
         ):
             self.assertIn(f'id="{element_id}"', HTML)
 
+    def test_profile_deletion_uses_in_app_confirmation_and_real_handlers(self):
+        for element_id in (
+            "profile-delete-dialog", "profile-delete-title",
+            "profile-delete-message", "profile-delete-cancel",
+            "profile-delete-confirm",
+        ):
+            self.assertIn(f'id="{element_id}"', HTML)
+        self.assertIn('role="alertdialog"', HTML)
+        self.assertIn('requestProfileDeletion("brand")', JS)
+        self.assertIn('requestProfileDeletion("product")', JS)
+        self.assertIn('addEventListener("click",confirmProfileDeletion)', JS)
+        self.assertIn("async function deleteBrand(id)", JS)
+        self.assertIn("async function deleteProduct(id)", JS)
+        self.assertNotIn('confirm("Delete this brand profile?', JS)
+        self.assertNotIn('confirm("Delete this saved product or service?', JS)
+
     def test_all_five_refinement_actions_are_wired(self):
         actions = set(re.findall(r'data-refine="([^"]+)"', HTML))
         self.assertEqual(actions, {"shorten", "energetic", "hook", "conversational", "clarity"})
