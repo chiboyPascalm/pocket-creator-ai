@@ -43,7 +43,7 @@ class AppContractTests(unittest.TestCase):
         self.assertIn('action === "delete-product"', JS)
         self.assertIn("async function deleteBrand(id)", JS)
         self.assertIn("async function deleteProduct(id)", JS)
-        self.assertIn("storageHost.storage.set({key, value})", JS)
+        self.assertIn('storageHost.storage.set({scope: "app", key, value})', JS)
         self.assertIn("if (options.requireHostSync)", JS)
         self.assertIn("await sync;", JS)
         self.assertIn("Brand collection rollback failed:", JS)

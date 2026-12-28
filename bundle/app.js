@@ -67,7 +67,7 @@ async function persistCollection(key, value, options = {}) {
 
   const storageHost = host;
   const sync = Promise.resolve().then(() =>
-    storageHost.storage.set({key, value})
+    storageHost.storage.set({scope: "app", key, value})
   );
 
   if (options.requireHostSync) {
@@ -79,7 +79,7 @@ async function persistCollection(key, value, options = {}) {
     console.warn("Anna profile sync failed; browser copy remains saved:", error);
     const label = key === BRAND_KEY ? "Brand profile" : "Product/service";
     showToast(
-      `${label} saved on this device; Anna sync failed. Your browser copy is safe.`,
+      `${label} saved on this device; Anna sync failed. Your browser copy is safe. Details: ${error?.message ? String(error.message).slice(0, 180) : "Unknown storage error"}`,
       "warning"
     );
   });
@@ -109,7 +109,7 @@ async function restoreProfiles() {
   for (const [key, assign] of [[BRAND_KEY, value => brands = value], [PRODUCT_KEY, value => products = value]]) {
     try {
       if (host) {
-        const result = await host.storage.get({key});
+        const result = await host.storage.get({scope: "app", key});
         const value = result?.value ?? result?.data?.value ?? result?.data?.data?.value;
         if (Array.isArray(value)) {
           // The hosted collection is authoritative. Merging local-only IDs here
