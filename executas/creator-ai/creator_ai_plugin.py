@@ -17,7 +17,7 @@ def wire_log(message):
 MANIFEST = {
     "name": "tool-chiboygodwinpascal-creator-ai-b6kws47a",
     "display_name": "Pocket Creator AI",
-    "version": "0.1.12",
+    "version": "0.1.13",
     "description": "Generate and safely refine creator content, promotions and structured ebooks using Anna's language model.",
     "host_capabilities": ["llm.sample"],
     "credentials": [],
