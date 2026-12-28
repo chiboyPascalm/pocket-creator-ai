@@ -54,11 +54,35 @@ function readLocalArray(key) {
 brands = readLocalArray(BRAND_KEY);
 products = readLocalArray(PRODUCT_KEY);
 
-async function persistCollection(key, value) {
-  // Commit the browser copy first, then wait for Anna storage so deletion
-  // cannot be reported as complete while the hosted copy remains unchanged.
+async function persistCollection(key, value, options = {}) {
+  // Keep ordinary saves local-first, but require hosted confirmation for deletion.
   localStorage.setItem(key, JSON.stringify(value));
-  if (host) await host.storage.set({key, value});
+
+  if (!host) {
+    if (options.requireHostSync) {
+      throw new Error("Anna host is not connected.");
+    }
+    return;
+  }
+
+  const storageHost = host;
+  const sync = Promise.resolve().then(() =>
+    storageHost.storage.set({key, value})
+  );
+
+  if (options.requireHostSync) {
+    await sync;
+    return;
+  }
+
+  sync.catch(error => {
+    console.warn("Anna profile sync failed; browser copy remains saved:", error);
+    const label = key === BRAND_KEY ? "Brand profile" : "Product/service";
+    showToast(
+      `${label} saved on this device; Anna sync failed. Your browser copy is safe.`,
+      "warning"
+    );
+  });
 }
 
 function fillSelect(selectId, entries, emptyLabel, selectedId = "") {
@@ -210,28 +234,47 @@ async function deleteBrand(id) {
     showToast("Select a saved brand to delete.", "error");
     return;
   }
+  if (!host) {
+    showToast("Connect to Anna before deleting a brand profile.", "warning");
+    return;
+  }
   const previousBrands = brands.slice(), previousProducts = products.slice();
   brands = brands.filter(item => item.id !== id);
   products = products.map(item => item.brandId === id ? {...item, brandId: ""} : item);
   try {
-    await persistCollection(BRAND_KEY, brands);
-    await persistCollection(PRODUCT_KEY, products);
+    await persistCollection(BRAND_KEY, brands, {requireHostSync:true});
+    await persistCollection(PRODUCT_KEY, products, {requireHostSync:true});
     renderProfiles();
     loadBrandForm();
     loadProductForm();
     showToast("Brand profile deleted. Linked products were retained.");
   } catch (error) {
     brands = previousBrands; products = previousProducts;
+    let rollbackComplete = true;
+
     try {
-      await persistCollection(BRAND_KEY, previousBrands);
-      await persistCollection(PRODUCT_KEY, previousProducts);
+      await persistCollection(BRAND_KEY, previousBrands, {requireHostSync:true});
     } catch (restoreError) {
-      console.warn("Brand deletion rollback was incomplete:", restoreError);
+      rollbackComplete = false;
+      console.warn("Brand collection rollback failed:", restoreError);
     }
+
+    try {
+      await persistCollection(PRODUCT_KEY, previousProducts, {requireHostSync:true});
+    } catch (restoreError) {
+      rollbackComplete = false;
+      console.warn("Product collection rollback after brand deletion failed:", restoreError);
+    }
+
     renderProfiles(id, "");
     loadBrandForm();
     loadProductForm();
-    showToast("Brand deletion could not be saved: " + (error?.message || String(error)), "error");
+
+    if (rollbackComplete) {
+      showToast("Brand deletion could not be saved. Previous data was restored.", "error");
+    } else {
+      showToast("Brand deletion failed and Anna storage could not be fully restored. Refresh and verify your profiles.", "error");
+    }
   }
 }
 
@@ -261,23 +304,36 @@ async function deleteProduct(id) {
     showToast("Select a saved product or service to delete.", "error");
     return;
   }
+  if (!host) {
+    showToast("Connect to Anna before deleting a product or service.", "warning");
+    return;
+  }
   const previous = products.slice();
   products = products.filter(item => item.id !== id);
   try {
-    await persistCollection(PRODUCT_KEY, products);
+    await persistCollection(PRODUCT_KEY, products, {requireHostSync:true});
     renderProfiles();
     loadProductForm();
     showToast("Product/service deleted.");
   } catch (error) {
     products = previous;
+    let rollbackComplete = true;
+
     try {
-      await persistCollection(PRODUCT_KEY, previous);
+      await persistCollection(PRODUCT_KEY, previous, {requireHostSync:true});
     } catch (restoreError) {
-      console.warn("Product deletion rollback was incomplete:", restoreError);
+      rollbackComplete = false;
+      console.warn("Product deletion rollback failed:", restoreError);
     }
+
     renderProfiles(el("brand-select").value, id);
     loadProductForm();
-    showToast("Product deletion could not be saved: " + (error?.message || String(error)), "error");
+
+    if (rollbackComplete) {
+      showToast("Product deletion could not be saved. Previous data was restored.", "error");
+    } else {
+      showToast("Product deletion failed and Anna storage could not be restored. Refresh and verify your profiles.", "error");
+    }
   }
 }
 
