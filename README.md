@@ -1,6 +1,6 @@
 # Pocket Creator AI
 
-**Plan, write, organize and publish your content.**
+**Plan, write, organize and export your content.**
 
 Pocket Creator AI is an all-in-one content creation workspace for creators, entrepreneurs and small businesses. It combines a practical browser-based writing studio with reusable templates, searchable drafts, project folders, a monthly content planner and a local image library. Create and edit documents, preview them, print or save them as PDF, export self-contained HTML, and back up or restore your workspace.
 
@@ -8,14 +8,14 @@ Pocket Creator AI is an all-in-one content creation workspace for creators, entr
 
 ## Executable downloads
 
-**Latest executable release: [v0.1.12](https://github.com/chiboyPascalm/pocket-creator-ai/releases/tag/v0.1.12)**
+**Latest executable release: [v0.1.12-reverified](https://github.com/chiboyPascalm/pocket-creator-ai/releases/tag/v0.1.12-reverified)**
 
 Download the package for your operating system:
 
-- [macOS ARM64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-darwin-arm64.tar.gz)
-- [macOS x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-darwin-x86_64.tar.gz)
-- [Linux x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-linux-x86_64.tar.gz)
-- [Windows x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-windows-x86_64.zip)
+- [macOS ARM64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12-reverified/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-darwin-arm64.tar.gz)
+- [macOS x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12-reverified/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-darwin-x86_64.tar.gz)
+- [Linux x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12-reverified/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-linux-x86_64.tar.gz)
+- [Windows x86_64](https://github.com/chiboyPascalm/pocket-creator-ai/releases/download/v0.1.12-reverified/tool-chiboygodwinpascal-creator-ai-b6kws47a-0.1.12-windows-x86_64.zip)
 
 The release page contains SHA-256 digests and verification details for all four packages. The app version is **0.9.0**; the executable version is **0.1.12**.
 
